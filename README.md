@@ -41,8 +41,6 @@ ChatGPT ،Claude ،Gemini ،DeepSeek ،Grok ،Perplexity ،Copilot ،Meta AI
 
 فایل ZIP خود ریپو (آخرین نسخه main): [دانلود فایل ZIP](https://github.com/jabersadeghi2026/ai-debate-extension/archive/refs/heads/main.zip)
 
-توجه: پوشه `icons` در زیپ گیت‌هاب نیست؛ پیش از «Load unpacked» آن را به پوشه اضافه کنید.
-
 ۱. این ریپو را دانلود کنید (یا `git clone` کنید).
 ۲. در کروم به نشانی `chrome://extensions` بروید.
 ۳. «حالت توسعه‌دهنده» (Developer mode) را روشن کنید.
