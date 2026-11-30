@@ -19,7 +19,7 @@
   var STRINGS = {
     fa: {
       'app.name': 'شورای هوش مصنوعی',
-      'app.version': '۰٫۲٫۲',
+      'app.version': '۰٫۲٫۳',
       'app.tagline': 'یک موضوع را به چند هوش مصنوعی می‌دهد، جواب‌ها را بین آن‌ها رد و بدل می‌کند تا نقد کنند، و یک هوش مصنوعی جمع‌بندی نهایی را می‌نویسد. بدون کلید API و بدون سرور؛ با اکانت‌های لاگین‌کرده خودتان در سایت هوش مصنوعی‌ها.',
       'app.aboutNote': 'نشانه‌های هر سایت بهترین تلاش بر اساس ساختار فعلی صفحه‌هاست و ممکن است با تغییر ظاهر سایت‌ها نیاز به تست و اصلاح داشته باشد.',
 
@@ -58,6 +58,12 @@
       'main.downloadLog': 'دانلود گزارش خطا',
       'main.closeWindows': 'بستن پنجره‌های مناظره',
       'main.retrySynth': 'تلاش دوباره برای جمع‌بندی',
+      'main.newTopic': 'موضوع جدید',
+      'main.newTopicReady': 'آماده سوال جدید',
+      'main.resetConfirm': 'مناظره قبلی و رونوشت آن پاک می‌شود. اگر فایل Word را دانلود نکرده‌اید، اول دانلود کنید. ادامه می‌دهید؟',
+      'main.resetConfirmYes': 'بله، موضوع جدید',
+      'main.resetConfirmNo': 'لغو',
+      'main.resetFailed': 'شروع موضوع جدید ناموفق بود.',
       'main.noReply': 'پاسخی نرسید',
       'main.noQuestion': 'سوال را بنویسید.',
       'main.minAIs': 'حداقل ۲ هوش مصنوعی انتخاب کنید.',
@@ -166,6 +172,8 @@
 
       'about.title': 'درباره',
       'about.heading': '{name} — نسخه {version}',
+      'about.creator': 'سازنده',
+      'about.creatorName': 'جابر صادقی',
 
       'print.title': 'گزارش مناظره — چاپ',
       'print.printBtn': 'چاپ',
@@ -230,6 +238,7 @@
       'err.minAIs': 'حداقل ۲ هوش مصنوعی انتخاب کنید',
       'err.noQuestion': 'سوال را بنویسید',
       'err.noDebate': 'مناظره‌ای شروع نشده است',
+      'err.resetNeedsConfirm': 'پاک کردن مناظره تمام‌شده نیاز به تایید دارد',
       'err.noAnswers': 'هیچ هوش مصنوعی جواب نداد؛ مناظره متوقف شد',
       'err.tooFewReady': 'کمتر از ۲ مدل آماده‌اند',
       'err.notReady': 'این مدل‌ها آماده نیستند: {names}',
@@ -271,6 +280,7 @@
       'log.noAnswers': 'هیچ هوش مصنوعی جواب نداد؛ مناظره متوقف شد',
       'log.debateDone': 'مناظره تمام شد',
       'log.stoppedByUser': 'مناظره توسط کاربر متوقف شد',
+      'log.newTopic': 'موضوع جدید شروع شد',
       'log.retry': 'تلاش دوباره در {label}',
       'log.skipped': 'از ادامه مناظره کنار گذاشته شد',
       'log.forcedDone': 'به صورت اجباری تمام‌شده اعلام شد',
@@ -284,7 +294,7 @@
     },
     en: {
       'app.name': 'AI Council',
-      'app.version': '0.2.2',
+      'app.version': '0.2.3',
       'app.tagline': 'Give one topic to several AIs, pass their answers between them so they can challenge each other, and let one AI write the final synthesis. No API keys and no server — it uses your own logged-in accounts on the AI sites.',
       'app.aboutNote': 'Each site’s selectors are a best effort based on the current page structure; if a site changes its layout they may need testing and fixing.',
 
@@ -323,6 +333,12 @@
       'main.downloadLog': 'Download error report',
       'main.closeWindows': 'Close debate windows',
       'main.retrySynth': 'Retry synthesis',
+      'main.newTopic': 'New topic',
+      'main.newTopicReady': 'Ready for a new question',
+      'main.resetConfirm': 'The previous debate and its transcript will be cleared. If you have not downloaded the Word file yet, download it first. Continue?',
+      'main.resetConfirmYes': 'Yes, new topic',
+      'main.resetConfirmNo': 'Cancel',
+      'main.resetFailed': 'Starting a new topic failed.',
       'main.noReply': 'No reply received',
       'main.noQuestion': 'Write a question.',
       'main.minAIs': 'Choose at least 2 AI models.',
@@ -431,6 +447,8 @@
 
       'about.title': 'About',
       'about.heading': '{name} — version {version}',
+      'about.creator': 'Created by',
+      'about.creatorName': 'Jaber Sadeghi',
 
       'print.title': 'Debate report — Print',
       'print.printBtn': 'Print',
@@ -495,6 +513,7 @@
       'err.minAIs': 'Choose at least 2 AI models',
       'err.noQuestion': 'Write a question',
       'err.noDebate': 'No debate has started',
+      'err.resetNeedsConfirm': 'Clearing a finished debate needs confirmation',
       'err.noAnswers': 'No AI answered; the debate was stopped',
       'err.tooFewReady': 'Fewer than 2 models are ready',
       'err.notReady': 'These models are not ready: {names}',
@@ -536,6 +555,7 @@
       'log.noAnswers': 'No AI answered; debate stopped',
       'log.debateDone': 'Debate finished',
       'log.stoppedByUser': 'Debate stopped by user',
+      'log.newTopic': 'New topic started',
       'log.retry': 'Retrying in {label}',
       'log.skipped': 'Removed from the rest of the debate',
       'log.forcedDone': 'Marked as done manually',

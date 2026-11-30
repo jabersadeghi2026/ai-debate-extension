@@ -130,6 +130,8 @@ textarea { resize: vertical; }
 .muted { color: var(--muted); }
 .small { font-size: 12px; margin: 4px 0 0; }
 .error-text { color: var(--danger); font-weight: bold; }
+.confirm-box { border: 2px solid var(--warn); background: var(--warn-soft); }
+#newTopicStatus { color: var(--ok); font-weight: bold; }
 
 .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .row.gap { flex-wrap: wrap; }

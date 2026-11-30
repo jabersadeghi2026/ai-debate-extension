@@ -13,7 +13,9 @@
  *    alarm keeps the worker warm during a running debate.
  */
 
-importScripts('adapters.js', 'scenarios.js', 'i18n.js');
+/* importScripts is a worker global; in Node (unit tests) the harness wires
+ * the same globals before requiring this file. */
+if (typeof importScripts === 'function') importScripts('adapters.js', 'scenarios.js', 'i18n.js');
 
 const KEY_STATE = 'councilState';
 const KEY_SCENARIOS = 'scenarios';
@@ -25,6 +27,10 @@ let state = null;
 let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui', outputInstructions: null };
 let scenarioRecords = null;
 const pendingJobs = new Map(); // jobId -> { resolve, timer, aiId, phaseIndex }
+/* Incremented on every "new topic" reset: in-flight work from the previous
+ * debate (phase jobs, synthesis) checks the epoch and stops instead of
+ * writing into the fresh state. */
+let debateEpoch = 0;
 let lastBroadcastAt = 0;
 let saveTimer = null;
 
@@ -203,22 +209,25 @@ async function ensureContentScript(tabId) {
   return ping();
 }
 
-async function openAIWindow(aiId, bounds) {
+async function openAIWindow(aiId, bounds, opts) {
   const adapter = getAdapter(aiId);
   // Re-use an existing tab for this site if one is already open, moving it
-  // into a new tiled popup window so the user stays logged in.
-  let tabs = [];
-  try {
-    tabs = await chrome.tabs.query({ url: '*://*.' + adapter.host + '/*' });
-  } catch (e) { tabs = []; }
-  const existing = tabs.find((t) => t.url && !t.url.startsWith('chrome://'));
-  if (existing) {
-    const win = await chrome.windows.create({
-      tabId: existing.id, type: 'popup',
-      left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, focused: false
-    });
-    state.windows[aiId] = win.id;
-    return existing.id;
+  // into a new tiled popup window so the user stays logged in — unless the
+  // caller asked for a fresh tab (new-topic reset: the old chat must go).
+  if (!opts || !opts.fresh) {
+    let tabs = [];
+    try {
+      tabs = await chrome.tabs.query({ url: '*://*.' + adapter.host + '/*' });
+    } catch (e) { tabs = []; }
+    const existing = tabs.find((t) => t.url && !t.url.startsWith('chrome://'));
+    if (existing) {
+      const win = await chrome.windows.create({
+        tabId: existing.id, type: 'popup',
+        left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, focused: false
+      });
+      state.windows[aiId] = win.id;
+      return existing.id;
+    }
   }
   const win = await chrome.windows.create({
     url: adapter.newChatUrl, type: 'popup',
@@ -307,6 +316,9 @@ async function safeSendToAI(aiId, text, phaseIndex) {
 
 function applyAnswer(aiId, phaseIndex, result, jobId) {
   if (phaseIndex === null || phaseIndex === undefined || typeof phaseIndex !== 'number') return;
+  // A late answer from a debate that was reset away: the fresh state has
+  // no phases yet, so there is nothing to apply it to.
+  if (!state.phases || phaseIndex >= state.phases.length) return;
   if (!state.answers[phaseIndex]) state.answers[phaseIndex] = {};
   const prev = state.answers[phaseIndex][aiId];
   if (prev && prev.jobId === jobId) return; // already applied (idempotent)
@@ -337,16 +349,20 @@ function applyAnswer(aiId, phaseIndex, result, jobId) {
 
 /* ---------- debate run ---------- */
 
-async function runPreflight(participantIds, screen) {
+/* opts: { fresh } opens a brand-new tab per model (new-topic reset) instead
+ * of re-using an existing tab; { quiet } skips the routine open/ready log
+ * lines (reset keeps only its own "new topic" line) while errors are still
+ * logged. */
+async function runPreflight(participantIds, screen, opts) {
   state.status = 'checking';
   state.tabs = {};
   state.windows = {};
   const bounds = gridBounds(participantIds.length, screen);
   for (let i = 0; i < participantIds.length; i++) {
     const aiId = participantIds[i];
-    log('info', aiId, 'log.openWindow', { name: adapterName(aiId) });
+    if (!opts || !opts.quiet) log('info', aiId, 'log.openWindow', { name: adapterName(aiId) });
     try {
-      const tabId = await openAIWindow(aiId, bounds[i]);
+      const tabId = await openAIWindow(aiId, bounds[i], opts);
       state.tabs[aiId] = tabId;
     } catch (e) {
       log('error', aiId, 'log.openWindowFailed', { error: (e && e.message) || '' });
@@ -359,7 +375,7 @@ async function runPreflight(participantIds, screen) {
     const r = await checkReadiness(aiId);
     readiness[aiId] = r;
     if (r.ok) {
-      log('ready', aiId, 'log.ready');
+      if (!opts || !opts.quiet) log('ready', aiId, 'log.ready');
     } else {
       log('error', aiId, 'log.notReady', { error: errTextOf({ error: r.error }) || I18N.t(uiLang(), 'main.readyUnknown') });
     }
@@ -479,12 +495,14 @@ async function ensureSynthTab(aiId) {
 }
 
 async function runSynthesis() {
+  const epoch = debateEpoch;
   const scenario = getScenarioRecord(state.scenarioId);
   let synthId;
   let mode;
   if (state.synthesizer === 'auto') {
     mode = 'auto';
     synthId = await runVote();
+    if (epoch !== debateEpoch) return; // reset mid-vote: stop, do not touch the fresh state
     if (!synthId) {
       synthId = settings.defaultSynthesizer || 'chatgpt';
       log('info', null, 'log.voteFallback', { name: adapterName(synthId) });
@@ -498,12 +516,14 @@ async function runSynthesis() {
   try {
     await ensureSynthTab(synthId);
   } catch (e) {
+    if (epoch !== debateEpoch) return;
     state.synthesis = { by: synthId, mode, text: '', status: 'error', error: (e && e.message) || 'err.generic', errorParams: (e && e.errorParams) || {} };
     log('error', synthId, 'log.synthPrepareFailed', { error: errTextOf(errObjOf(e)) });
     saveNow();
     broadcast(true);
     return;
   }
+  if (epoch !== debateEpoch) return;
   const transcript = buildTranscript({
     phases: state.phases,
     answers: state.answers,
@@ -517,10 +537,12 @@ async function runSynthesis() {
     await safeSendToAI(synthId,
       I18N.t(state.debateLang, 'chunk.prefix', { i: I18N.fmtNum(i + 1, state.debateLang), n: I18N.fmtNum(chunks.length, state.debateLang) }) + '\n' + chunks[i],
       null);
+    if (epoch !== debateEpoch) return;
   }
   const synthPrompt = buildSynthesisPrompt(scenario, state.question, transcript, state.debateLang, currentOutputInstruction());
   log('send', synthId, 'log.sendSynthesis');
   const res = await safeSendToAI(synthId, synthPrompt, null);
+  if (epoch !== debateEpoch) return;
   state.synthesis = {
     by: synthId,
     mode,
@@ -540,6 +562,7 @@ async function runSynthesis() {
 }
 
 async function runDebate() {
+  const epoch = debateEpoch;
   const scenario = getScenarioRecord(state.scenarioId);
   state.phases = buildPhaseList(scenario, state.roundsOverride, state.debateLang);
   state.status = 'running';
@@ -556,6 +579,7 @@ async function runDebate() {
     for (let i = 0; i < state.phases.length; i++) {
       state.currentPhase = i;
       const okCount = await runPhase(i);
+      if (epoch !== debateEpoch) return; // reset mid-debate: stop quietly
       const totalDone = Object.values(state.answers).reduce(
         (s, round) => s + Object.values(round).filter((a) => a.status === 'done').length, 0);
       const remaining = state.participantIds.filter(
@@ -573,11 +597,14 @@ async function runDebate() {
         break;
       }
     }
+    if (epoch !== debateEpoch) return;
     await runSynthesis();
+    if (epoch !== debateEpoch) return;
     state.status = 'done';
     state.finishedAt = Date.now();
     log('info', null, 'log.debateDone');
   } catch (e) {
+    if (epoch !== debateEpoch) return;
     state.status = 'error';
     state.error = (e && e.message) || 'err.generic';
     log('error', null, state.error);
@@ -618,8 +645,69 @@ function newState(config) {
     log: [],
     error: null,
     startedAt: null,
-    finishedAt: null
+    finishedAt: null,
+    resetForNewTopic: false
   };
+}
+
+/* Does this reset need the panel to ask first? Only when a completed
+ * synthesis exists (the user may not have downloaded the Word file yet). */
+function resetNeedsConfirm(st) {
+  return !!(st && st.synthesis && st.synthesis.status === 'done');
+}
+
+/* Close every tab/window the extension owns for the current debate. */
+async function closeDebateTabs() {
+  const windows = state ? Object.values(state.windows || {}) : [];
+  const tabs = state ? Object.values(state.tabs || {}) : [];
+  for (const wid of windows) {
+    try { await chrome.windows.remove(wid); } catch (e) { /* already closed */ }
+  }
+  for (const tabId of tabs) {
+    if (!tabId) continue;
+    try { await chrome.tabs.remove(tabId); } catch (e) { /* already closed */ }
+  }
+}
+
+/* "New topic": forget the finished/running debate and get ready for a new
+ * question. Selections and settings are kept (models, scenario, rounds
+ * override, synthesiser, debate language, screen); everything about the
+ * old debate is cleared. Model tabs are closed and re-opened fresh on each
+ * model's newChatUrl (per the user's explicit choice: do not hunt for a
+ * per-site "new chat" button), then readiness is checked again, so the
+ * panel ends up in the same "ready" state as after council:start — except
+ * the question box is empty. A tab that fails to open or a failed readiness
+ * check does not stop the reset; the error is logged and shown red in the
+ * preflight checklist. */
+async function resetDebate() {
+  if (state) {
+    for (const aiId of Object.keys(state.tabs || {})) {
+      if (state.tabs[aiId]) sendToTab(state.tabs[aiId], { type: 'council:abort' }, 3000);
+    }
+  }
+  for (const job of pendingJobs.values()) {
+    try { clearTimeout(job.timer); } catch (e) {}
+  }
+  pendingJobs.clear();
+  debateEpoch++;
+  try { chrome.alarms.clear('council-keepalive'); } catch (e) {}
+  await closeDebateTabs();
+  const prev = state;
+  state = newState({
+    scenarioId: prev ? prev.scenarioId : 'critique',
+    participantIds: prev ? prev.participantIds.slice() : [],
+    synthesizer: prev ? prev.synthesizer : 'auto',
+    roundsOverride: prev ? prev.roundsOverride : null,
+    debateLang: prev ? prev.debateLang : uiLang(),
+    screen: prev ? prev.screen : null
+  });
+  state.resetForNewTopic = true;
+  state.log = [];
+  log('info', null, 'log.newTopic');
+  saveNow();
+  broadcast(true);
+  const readiness = await runPreflight(state.participantIds.slice(), state.screen, { fresh: true, quiet: true });
+  return { ok: true, state, readiness };
 }
 
 async function handlePanelMessage(msg) {
@@ -720,6 +808,14 @@ async function handlePanelMessage(msg) {
 
     case 'council:begin': {
       if (!state) return { ok: false, error: 'err.noDebate' };
+      // After a reset the question box is empty until the user types a new
+      // topic; the panel sends the current input with the message.
+      if (!state.question || !state.question.trim()) {
+        const q = (msg.question || '').trim();
+        if (!q) return { ok: false, error: 'err.noQuestion' };
+        state.question = q;
+        saveNow();
+      }
       const readyOnly = !!msg.readyOnly;
       if (readyOnly) {
         const readyIds = state.participantIds.filter((id) => state.readiness[id] && state.readiness[id].ok);
@@ -734,6 +830,16 @@ async function handlePanelMessage(msg) {
       }
       runDebate(); // async; progress arrives via state broadcasts
       return { ok: true };
+    }
+
+    case 'council:reset': {
+      if (!state) return { ok: false, error: 'err.noDebate' };
+      // A finished debate is only cleared after the panel confirms (the
+      // user may not have downloaded the Word file yet).
+      if (!msg.confirmed && resetNeedsConfirm(state)) {
+        return { ok: false, error: 'err.resetNeedsConfirm' };
+      }
+      return resetDebate();
     }
 
     case 'council:stop': {
@@ -810,8 +916,10 @@ async function handlePanelMessage(msg) {
       if (!state || (state.status !== 'done' && state.status !== 'error')) {
         return { ok: false, error: 'err.notFinished' };
       }
+      const epoch = debateEpoch;
       state.status = 'running';
       await runSynthesis();
+      if (epoch !== debateEpoch) return { ok: true };
       state.status = 'done';
       state.finishedAt = Date.now();
       try { await chrome.storage.local.set({ [KEY_LAST]: state }); } catch (e) {}
@@ -910,3 +1018,17 @@ chrome.runtime.onInstalled.addListener(() => {
   } catch (e) { /* older Chrome */ }
   loadScenarioRecords();
 });
+
+/* Node export for unit tests (build/tests/test-reset.js stubs chrome and
+ * wires the classic-script globals before requiring this file). */
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    newState,
+    resetNeedsConfirm,
+    resetDebate,
+    handlePanelMessage,
+    _setStateForTest: (s) => { state = s; },
+    _getStateForTest: () => state,
+    _setSettingsForTest: (s) => { settings = Object.assign(settings, s); }
+  };
+}

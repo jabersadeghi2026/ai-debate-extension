@@ -28,6 +28,7 @@
     waiting: 'status.waiting', typing: 'status.typing', done: 'status.done',
     error: 'status.error', skipped: 'status.skipped', dropped: 'status.dropped'
   };
+  const CREATOR_EMAIL = 'jabersadeghi2026@gmail.com';
 
   let uiLang = 'fa';
   let state = null;
@@ -116,6 +117,20 @@
     applyStaticTexts();
     $('aboutHeading').textContent = t('about.heading', { name: t('app.name'), version: t('app.version') });
     $('aboutText').textContent = t('app.tagline');
+    const creatorEl = $('aboutCreator');
+    creatorEl.innerHTML = '';
+    const creatorLabel = document.createElement('span');
+    creatorLabel.textContent = t('about.creator') + ': ';
+    creatorEl.appendChild(creatorLabel);
+    const creatorName = document.createElement('span');
+    creatorName.textContent = t('about.creatorName');
+    creatorEl.appendChild(creatorName);
+    creatorEl.appendChild(document.createTextNode(' — '));
+    const creatorMail = document.createElement('a');
+    creatorMail.href = 'mailto:' + CREATOR_EMAIL;
+    creatorMail.dir = 'ltr';
+    creatorMail.textContent = CREATOR_EMAIL;
+    creatorEl.appendChild(creatorMail);
     $('aboutNote').textContent = t('app.aboutNote');
     $('langFaBtn').disabled = uiLang === 'fa';
     $('langEnBtn').disabled = uiLang === 'en';
@@ -343,6 +358,14 @@
     const busy = state && (state.status === 'running' || state.status === 'checking');
     $('startBtn').disabled = !!busy;
     $('startBtn').textContent = state && state.status === 'checking' ? t('main.checking') : state && state.status === 'running' ? t('main.running') : t('main.startCheck');
+    // "New topic": disabled until a debate has started; active while a
+    // debate runs or after it finished (including after a stop).
+    $('resetBtn').disabled = !state || (state.status === 'idle' && !state.startedAt);
+    const allReady = state && state.participantIds && state.participantIds.length > 0 &&
+      state.participantIds.every((id) => state.readiness[id] && state.readiness[id].ok);
+    const showReady = !!(state && state.resetForNewTopic && state.status === 'ready' && allReady);
+    $('newTopicStatus').hidden = !showReady;
+    if (showReady) $('newTopicStatus').textContent = t('main.newTopicReady');
   }
 
   /* ---------- downloads ---------- */
@@ -598,13 +621,36 @@
   });
 
   $('beginBtn').addEventListener('click', async () => {
-    const res = await send({ type: 'council:begin', readyOnly: false });
+    // After a reset the question lives only in the input box until the
+    // user starts; the background takes it from here when state has none.
+    const res = await send({ type: 'council:begin', readyOnly: false, question: $('questionInput').value });
     if (res && !res.ok) alert(errMsgRes(res, 'main.beginFailed'));
   });
   $('beginReadyBtn').addEventListener('click', async () => {
-    const res = await send({ type: 'council:begin', readyOnly: true });
+    const res = await send({ type: 'council:begin', readyOnly: true, question: $('questionInput').value });
     if (res && !res.ok) alert(errMsgRes(res, 'main.beginFailed'));
   });
+  // "New topic": the background refuses to clear a finished debate until
+  // confirmed (err.resetNeedsConfirm) — then this confirm box is shown.
+  async function doReset(confirmed) {
+    $('resetConfirm').hidden = true;
+    const res = await send({ type: 'council:reset', confirmed: !!confirmed });
+    if (res && res.ok) {
+      state = res.state;
+      $('questionInput').value = '';
+      renderAll();
+    } else if (res && res.error === 'err.resetNeedsConfirm') {
+      $('resetConfirmText').textContent = t('main.resetConfirm');
+      $('resetConfirmYes').textContent = t('main.resetConfirmYes');
+      $('resetConfirmNo').textContent = t('main.resetConfirmNo');
+      $('resetConfirm').hidden = false;
+    } else if (res) {
+      alert(errMsgRes(res, 'main.resetFailed'));
+    }
+  }
+  $('resetBtn').addEventListener('click', () => doReset(false));
+  $('resetConfirmYes').addEventListener('click', () => doReset(true));
+  $('resetConfirmNo').addEventListener('click', () => { $('resetConfirm').hidden = true; });
   $('recheckBtn').addEventListener('click', async () => {
     const res = await send({ type: 'council:recheck' });
     if (res && res.ok) { state.readiness = res.readiness; renderAll(); }

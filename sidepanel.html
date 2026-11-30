@@ -56,8 +56,20 @@
     <p class="muted small" data-i18n="main.synthHelp">«خودکار» یعنی شرکت‌کننده‌ها به بهترین جواب دور آخر رأی می‌دهند؛ اگر رأی‌گیری نشد، جمع‌بندی‌کننده پیش‌فرض از تنظیمات استفاده می‌شود. جمع‌بندی‌کننده می‌تواند مدلی بیرون از مناظره هم باشد.</p>
   </section>
 
-  <button id="startBtn" class="primary-btn" type="button" data-i18n="main.startCheck">شروع بررسی آماده‌بودن</button>
+  <div class="btn-row">
+    <button id="startBtn" class="primary-btn" type="button" data-i18n="main.startCheck">شروع بررسی آماده‌بودن</button>
+    <button id="resetBtn" class="secondary-btn" type="button" data-i18n="main.newTopic">موضوع جدید</button>
+  </div>
+  <p id="newTopicStatus" class="muted" hidden></p>
   <p id="formError" class="error-text" hidden></p>
+
+  <div id="resetConfirm" class="card confirm-box" hidden>
+    <p id="resetConfirmText"></p>
+    <div class="btn-row">
+      <button id="resetConfirmYes" class="primary-btn" type="button"></button>
+      <button id="resetConfirmNo" class="secondary-btn" type="button"></button>
+    </div>
+  </div>
 
   <section id="preflightSection" class="card" hidden>
     <h2 data-i18n="main.preflightTitle">آماده‌بودن مدل‌ها</h2>
@@ -237,6 +249,7 @@
     </div>
     <p id="aboutHeading"></p>
     <p class="muted" id="aboutText"></p>
+    <p id="aboutCreator"></p>
     <p class="muted small" id="aboutNote"></p>
   </div>
 </div>
