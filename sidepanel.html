@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شورای هوش مصنوعی</title>
+<link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="app-title">
+    <svg class="app-logo" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="1" y="1" width="22" height="22" rx="5" fill="#0f766e"/>
+      <circle cx="8" cy="11" r="1.6" fill="#fff"/>
+      <circle cx="12" cy="11" r="1.6" fill="#fff"/>
+      <circle cx="16" cy="11" r="1.6" fill="#fff"/>
+      <path d="M8 15.5 L10 19 L12 15.5 Z" fill="#fff"/>
+    </svg>
+    <h1>شورای هوش مصنوعی</h1>
+  </div>
+  <button id="menuBtn" class="icon-btn" type="button" aria-label="منو">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+  </button>
+</header>
+
+<main id="mainScreen">
+  <section class="card">
+    <label for="questionInput" class="field-label">سوال یا موضوع</label>
+    <textarea id="questionInput" rows="3" placeholder="مثلاً: برای کاهش هزینه انرژی در یک کارخانه فولاد، کدام راه بهتر است: بهینه‌سازی کوره یا نصب پنل خورشیدی؟"></textarea>
+  </section>
+
+  <section class="card">
+    <label for="scenarioSelect" class="field-label">سناریو</label>
+    <select id="scenarioSelect"></select>
+    <p id="scenarioDesc" class="muted"></p>
+    <div class="row">
+      <label for="roundsInput" class="field-label inline">تعداد دورهای پاسخ (فقط همین اجرا)</label>
+      <input id="roundsInput" type="number" min="1" max="3" step="1" placeholder="پیش‌فرض سناریو">
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="field-label">هوش مصنوعی‌ها</span>
+      <span id="aiCounter" class="muted">۰ انتخاب شده</span>
+    </div>
+    <div id="aiPicker" class="ai-picker"></div>
+    <p class="muted small">حداقل ۲ و حداکثر ۴ مدل انتخاب کنید.</p>
+  </section>
+
+  <section class="card">
+    <label for="synthSelect" class="field-label">جمع‌بندی‌کننده</label>
+    <select id="synthSelect"></select>
+    <p class="muted small">«خودکار» یعنی شرکت‌کننده‌ها به بهترین جواب دور آخر رأی می‌دهند؛ اگر رأی‌گیری نشد، جمع‌بندی‌کننده پیش‌فرض از تنظیمات استفاده می‌شود. جمع‌بندی‌کننده می‌تواند مدلی بیرون از مناظره هم باشد.</p>
+  </section>
+
+  <button id="startBtn" class="primary-btn" type="button">شروع بررسی آماده‌بودن</button>
+  <p id="formError" class="error-text" hidden></p>
+
+  <section id="preflightSection" class="card" hidden>
+    <h2>آماده‌بودن مدل‌ها</h2>
+    <ul id="preflightList" class="checklist"></ul>
+    <div class="btn-row">
+      <button id="beginBtn" class="primary-btn" type="button">شروع مناظره</button>
+      <button id="beginReadyBtn" class="secondary-btn" type="button">شروع با مدل‌های آماده</button>
+      <button id="recheckBtn" class="secondary-btn" type="button">دوباره چک کن</button>
+    </div>
+  </section>
+
+  <section id="monitorSection" class="card" hidden>
+    <div class="card-head">
+      <h2>مانیتور زنده</h2>
+      <button id="stopBtn" class="danger-btn" type="button">توقف</button>
+    </div>
+    <div id="monitorList"></div>
+  </section>
+
+  <section id="resultSection" class="card" hidden>
+    <h2>جمع‌بندی نهایی</h2>
+    <p id="synthMeta" class="muted"></p>
+    <div id="synthText" class="synth-text"></div>
+    <div class="btn-row wrap">
+      <button id="downloadDocxBtn" class="primary-btn" type="button">دانلود Word</button>
+      <button id="printBtn" class="secondary-btn" type="button">چاپ</button>
+      <button id="downloadLogBtn" class="secondary-btn" type="button">دانلود گزارش خطا</button>
+      <button id="closeWindowsBtn" class="secondary-btn" type="button">بستن پنجره‌های مناظره</button>
+      <button id="retrySynthBtn" class="secondary-btn" type="button" hidden>تلاش دوباره برای جمع‌بندی</button>
+    </div>
+  </section>
+</main>
+
+<!-- ===== Menu modal ===== -->
+<div id="menuModal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2>منو</h2>
+      <button class="icon-btn modal-close" type="button" data-close="menuModal" aria-label="بستن">✕</button>
+    </div>
+    <div class="menu-list">
+      <button type="button" data-open="scenariosModal">سناریوها</button>
+      <button type="button" data-open="adaptersModal">هوش مصنوعی‌ها و نشانه‌ها</button>
+      <button type="button" data-open="outputModal">تنظیمات خروجی</button>
+      <button type="button" data-open="logModal">لاگ فعالیت</button>
+      <button type="button" data-open="aboutModal">درباره</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Scenarios modal ===== -->
+<div id="scenariosModal" class="modal" hidden>
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h2>سناریوها</h2>
+      <button class="icon-btn modal-close" type="button" data-close="scenariosModal" aria-label="بستن">✕</button>
+    </div>
+    <div class="row gap">
+      <select id="scenarioEditSelect"></select>
+      <button id="scenarioNewBtn" class="secondary-btn" type="button">سناریوی جدید</button>
+      <button id="scenarioDupBtn" class="secondary-btn" type="button">کپی</button>
+      <button id="scenarioDeleteBtn" class="danger-btn" type="button">حذف</button>
+    </div>
+    <div class="form-grid">
+      <label>نام<input id="scName" type="text"></label>
+      <label>توضیح<input id="scDesc" type="text"></label>
+      <label>تعداد دورهای پاسخ (پیش‌فرض)<input id="scRounds" type="number" min="1" max="3" step="1"></label>
+      <label class="check"><input id="scAnonymous" type="checkbox"> نقد ناشناس (اسم مدل‌ها در نقدها دیده نشود)</label>
+      <label>قالب خروجی جمع‌بندی<input id="scOutput" type="text"></label>
+    </div>
+    <label class="field-label">متن دستور دور اول</label>
+    <textarea id="scOpening" rows="3"></textarea>
+    <label class="field-label">متن دستور دور پاسخ — اولین دور</label>
+    <textarea id="scRespondFirst" rows="3"></textarea>
+    <label class="field-label">متن دستور دور پاسخ — دورهای بعد</label>
+    <textarea id="scRespondRest" rows="3"></textarea>
+    <label class="field-label">متن دستور جمع‌بندی</label>
+    <textarea id="scSynthesis" rows="3"></textarea>
+    <p class="muted small">جایگاه‌ها: {question} سوال، {own} جواب خود مدل، {others} جواب بقیه، {transcript} متن کامل مناظره.</p>
+    <div class="btn-row">
+      <button id="scenarioSaveBtn" class="primary-btn" type="button">ذخیره</button>
+      <button id="scenarioResetBtn" class="secondary-btn" type="button">بازگشت به پیش‌فرض</button>
+      <button id="scenarioExportBtn" class="secondary-btn" type="button">خروجی JSON</button>
+      <button id="scenarioImportBtn" class="secondary-btn" type="button">ورودی JSON</button>
+      <input id="scenarioImportFile" type="file" accept="application/json" hidden>
+    </div>
+    <p id="scenarioMsg" class="muted" hidden></p>
+  </div>
+</div>
+
+<!-- ===== Adapters modal ===== -->
+<div id="adaptersModal" class="modal" hidden>
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h2>هوش مصنوعی‌ها و نشانه‌ها</h2>
+      <button class="icon-btn modal-close" type="button" data-close="adaptersModal" aria-label="بستن">✕</button>
+    </div>
+    <div class="row gap">
+      <select id="adapterSelect"></select>
+      <button id="adapterModeBtn" class="secondary-btn" type="button">حالت پیشرفته</button>
+      <button id="adapterTestBtn" class="secondary-btn" type="button">تست نشانه‌ها</button>
+      <button id="adapterResetBtn" class="secondary-btn" type="button">بازگشت به پیش‌فرض</button>
+    </div>
+    <p class="muted small">حالت ساده: فقط تست و بازگشت به پیش‌فرض. حالت پیشرفته: ویرایش مستقیم نشانه‌ها (هر خط یک نشانه CSS). اگر سایت ظاهرش را عوض کرده باشد، تغییرهای کوچک از اینجا درست می‌شود؛ بازطراحی کامل نیاز به آپدیت کد دارد.</p>
+    <div id="adapterFields"></div>
+    <div id="adapterTestResult" class="test-result" hidden></div>
+    <div class="btn-row">
+      <button id="adapterSaveBtn" class="primary-btn" type="button">ذخیره نشانه‌ها</button>
+    </div>
+    <p id="adapterMsg" class="muted" hidden></p>
+  </div>
+</div>
+
+<!-- ===== Output settings modal ===== -->
+<div id="outputModal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2>تنظیمات خروجی</h2>
+      <button class="icon-btn modal-close" type="button" data-close="outputModal" aria-label="بستن">✕</button>
+    </div>
+    <div class="form-grid">
+      <label>فونت فایل Word<input id="outFont" type="text"></label>
+      <label>جمع‌بندی‌کننده پیش‌فرض (وقتی رأی‌گیری نشد)
+        <select id="outDefaultSynth"></select>
+      </label>
+      <label>حداکثر نویسه هر بخش متن مناظره برای جمع‌بندی‌کننده بیرونی
+        <input id="outChunk" type="number" min="1000" max="8000" step="500">
+      </label>
+    </div>
+    <div class="btn-row">
+      <button id="outputSaveBtn" class="primary-btn" type="button">ذخیره</button>
+    </div>
+    <p id="outputMsg" class="muted" hidden></p>
+  </div>
+</div>
+
+<!-- ===== Log modal ===== -->
+<div id="logModal" class="modal" hidden>
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h2>لاگ فعالیت</h2>
+      <button class="icon-btn modal-close" type="button" data-close="logModal" aria-label="بستن">✕</button>
+    </div>
+    <div id="logList" class="log-list"></div>
+    <div class="btn-row">
+      <button id="logDownloadBtn" class="secondary-btn" type="button">دانلود گزارش خطا</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== About modal ===== -->
+<div id="aboutModal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2>درباره</h2>
+      <button class="icon-btn modal-close" type="button" data-close="aboutModal" aria-label="بستن">✕</button>
+    </div>
+    <p>«شورای هوش مصنوعی» — نسخه ۰٫۱٫۰</p>
+    <p class="muted">یک موضوع را به چند هوش مصنوعی می‌دهد، جواب‌ها را بین آن‌ها رد و بدل می‌کند تا نقد کنند، و یک هوش مصنوعی جمع‌بندی نهایی را می‌نویسد. بدون کلید API و بدون سرور؛ با اکانت‌های لاگین‌کرده خودتان در سایت هوش مصنوعی‌ها.</p>
+    <p class="muted small">نشانه‌های هر سایت بهترین تلاش بر اساس ساختار فعلی صفحه‌هاست و ممکن است با تغییر ظاهر سایت‌ها نیاز به تست و اصلاح داشته باشد.</p>
+  </div>
+</div>
+
+<script src="adapters.js"></script>
+<script src="scenarios.js"></script>
+<script src="vendor/docx.bundle.js"></script>
+<script src="export.js"></script>
+<script src="sidepanel.js"></script>
+</body>
+</html>
