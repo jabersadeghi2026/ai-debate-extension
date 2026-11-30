@@ -21,11 +21,15 @@ global.chrome = {
 let selectorMap = {};
 let containerMap = {};
 global.document = {
-  querySelector: (sel) => containerMap[sel] || null,
+  querySelector: (sel) => containerMap[sel] || (selectorMap[sel] && selectorMap[sel][0]) || null,
   querySelectorAll: (sel) => selectorMap[sel] || [],
-  body: { innerText: '' }
+  body: { innerText: '' },
+  execCommand: () => false
 };
-global.window = { location: { hostname: 'chat.qwen.ai' } };
+global.window = { location: { hostname: 'chat.qwen.ai' }, getSelection: () => ({ selectAllChildren: () => {} }) };
+global.Event = class { constructor(type, opts) { this.type = type; this.bubbles = !!(opts && opts.bubbles); } };
+global.InputEvent = class extends global.Event { constructor(type, opts) { super(type, opts); this.inputType = opts && opts.inputType; this.data = opts && opts.data; } };
+global.KeyboardEvent = class extends global.Event { constructor(type, opts) { super(type, opts); this.key = opts && opts.key; this.code = opts && opts.code; } };
 
 const C = require('../../content.js');
 
@@ -119,4 +123,94 @@ selectorMap = {};
 containerMap = { main: fakeContainer([fakeEl('کوتاه')]) };
 check(C.lastAnswerText() === '', 'no usable text returns empty string');
 
-console.log('EXTRACTION OK —', n, 'checks');
+/* 6. Verified send (v0.2.4): the prompt must really land in the input,
+ * and the send must really happen — otherwise fail fast with
+ * 'send-failed' instead of waiting 300s for an answer that can never
+ * come (the Grok case). */
+function fakeInput(opts) {
+  const o = opts || {};
+  let val = '';
+  const el = {
+    tagName: o.tagName || 'TEXTAREA',
+    offsetParent: {},
+    offsetWidth: 10,
+    offsetHeight: 10,
+    getClientRects: () => [{ width: 10, height: 10 }],
+    focus: () => {},
+    dispatchEvent: (ev) => { el._events = el._events || []; el._events.push(ev.type); return true; },
+    click: o.click || (() => {}),
+    disabled: false
+  };
+  if (o.stuck) {
+    Object.defineProperty(el, 'value', { get: () => '', set: () => {} });
+  } else {
+    Object.defineProperty(el, 'value', { get: () => val, set: (v) => { val = v; } });
+  }
+  if (o.tagName === 'DIV') { el.innerText = ''; el.textContent = ''; }
+  return el;
+}
+function fakeButton(clickFn) {
+  return {
+    offsetParent: {}, offsetWidth: 10, offsetHeight: 10,
+    getClientRects: () => [{ width: 10, height: 10 }],
+    disabled: false, click: clickFn || (() => {})
+  };
+}
+
+(async () => {
+  const grokLike = {
+    id: 'grok',
+    input: ['textarea'],
+    sendButton: ['button[aria-label*="Send"]'],
+    stopButton: [],
+    answerItem: ['div.prose'],
+    answerContainer: ['main']
+  };
+  C._setAdapterForTest(grokLike);
+  const PROMPT = 'سوال تستی برای کاهش هزینه انرژی؟';
+
+  // 6a. Input that never takes the text (Grok composer swallowing the
+  // value) -> fast 'send-failed', not a 300s wait.
+  check(C.setInputValueVerified(fakeInput({ stuck: true }), PROMPT) === false, 'stuck textarea is detected as not taking the text');
+  check(C.setInputValueVerified(fakeInput({}), PROMPT) === true, 'working textarea takes the text');
+  check(C.setInputValueVerified(fakeInput({ tagName: 'DIV' }), PROMPT) === true, 'contenteditable fallback (textContent) takes the text');
+  selectorMap = { textarea: [fakeInput({ stuck: true })], 'div.prose': [] };
+  containerMap = {};
+  let t0 = Date.now();
+  let res = await C.sendPrompt(PROMPT, 'job-6a', 300000);
+  check(res && res.ok === false && res.errorKey === 'send-failed', 'stuck input fails fast with send-failed');
+  check(Date.now() - t0 < 10000, 'stuck input fails in seconds, not after the 300s timeout');
+
+  // 6b. No input at all -> 'no-input'.
+  selectorMap = { textarea: [] };
+  res = await C.sendPrompt(PROMPT, 'job-6b', 300000);
+  check(res && res.ok === false && res.errorKey === 'no-input', 'no input gives no-input');
+
+  // 6c. Input takes the text but the send button does nothing and the
+  // box stays full -> fast 'send-failed'.
+  selectorMap = {
+    textarea: [fakeInput({})],
+    'button[aria-label*="Send"]': [fakeButton()],
+    'div.prose': []
+  };
+  containerMap = {};
+  t0 = Date.now();
+  res = await C.sendPrompt(PROMPT, 'job-6c', 300000);
+  check(res && res.ok === false && res.errorKey === 'send-failed', 'unsent message fails fast with send-failed');
+  check(Date.now() - t0 < 10000, 'unsent message fails in seconds');
+
+  // 6d. Happy path still works: text lands, send clears the box, the
+  // answer appears and stabilises.
+  const working = fakeInput({});
+  let answered = false;
+  const sendBtn = fakeButton(() => {
+    working.value = '';
+    if (!answered) { answered = true; selectorMap['div.prose'] = [fakeEl(LONG_FA)]; }
+  });
+  selectorMap = { textarea: [working], 'button[aria-label*="Send"]': [sendBtn], 'div.prose': [] };
+  containerMap = {};
+  res = await C.sendPrompt(PROMPT, 'job-6d', 300000);
+  check(res && res.ok === true && res.text === LONG_FA, 'working send returns the answer');
+
+  console.log('EXTRACTION OK —', n, 'checks');
+})().catch((e) => { console.error('EXTRACTION FAILED:', e); process.exit(1); });

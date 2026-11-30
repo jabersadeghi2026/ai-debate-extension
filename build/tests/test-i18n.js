@@ -80,9 +80,12 @@ const asmEn = S.extractAssumptionLines('Normal text\nAssumption: the furnace run
 check(asmEn.length === 2, 'en assumption lines extracted');
 
 /* 4. errText translates stored Persian errors into English. */
-check(I18N.errText({ error: 'دکمه ارسال پیدا نشد' }, 'en') === 'Send button not found', 'errText translates no-input to en');
-check(I18N.errText({ error: 'دکمه ارسال پیدا نشد' }, 'fa') === 'دکمه ارسال پیدا نشد', 'errText keeps fa text in fa');
+check(I18N.errText({ error: 'دکمه ارسال پیدا نشد' }, 'en') === 'Message box not found', 'errText translates no-input to en');
+check(I18N.errText({ error: 'دکمه ارسال پیدا نشد' }, 'fa') === 'کادر پیام پیدا نشد', 'errText keeps fa text in fa');
 check(I18N.errText({ errorKey: 'timeout' }, 'en') === 'No reply received (timed out)', 'errText resolves errorKey');
+check(I18N.errText({ errorKey: 'send-failed' }, 'en') === 'Message could not be sent', 'errText resolves send-failed');
+check(I18N.errText({ errorKey: 'send-failed' }, 'fa') === 'پیام ارسال نشد', 'errText resolves send-failed in fa');
+check(I18N.errText({ error: 'err.wrong-tab', errorParams: { url: 'https://example.com/login' } }, 'en').indexOf('https://example.com/login') !== -1, 'errText fills wrong-tab url');
 check(I18N.errText({ error: 'err.notReady', errorParams: { names: 'ChatGPT, Claude' } }, 'en').indexOf('ChatGPT') !== -1, 'errText fills errorParams');
 check(I18N.errText({ error: 'خطای داخلی: boom' }, 'en') === 'Internal error: boom', 'errText maps internal-error prefix');
 

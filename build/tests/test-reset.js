@@ -1,4 +1,5 @@
-/* Unit + integration tests for the "New topic" reset (v0.2.3).
+/* Unit + integration tests for the "New topic" reset (v0.2.3) and the
+ * v0.2.4 batch (wrong-tab check, pop-out, begin-time synthesiser pick).
  * Run: node tests/test-reset.js  (from build/)
  *
  * Loads background.js with stubbed chrome + classic-script globals wired
@@ -235,12 +236,13 @@ function finishedDebateState() {
 
   /* 8. Version + new i18n keys exist in both languages. */
   const manifest = JSON.parse(fs.readFileSync(__dirname + '/../../manifest.json', 'utf8'));
-  check(manifest.version === '0.2.3', 'manifest version is 0.2.3');
-  check(I18N.t('fa', 'app.version') === '۰٫۲٫۳', 'fa app.version is ۰٫۲٫۳');
-  check(I18N.t('en', 'app.version') === '0.2.3', 'en app.version is 0.2.3');
+  check(manifest.version === '0.2.4', 'manifest version is 0.2.4');
+  check(I18N.t('fa', 'app.version') === '۰٫۲٫۴', 'fa app.version is ۰٫۲٫۴');
+  check(I18N.t('en', 'app.version') === '0.2.4', 'en app.version is 0.2.4');
   for (const key of ['main.newTopic', 'main.newTopicReady', 'main.resetConfirm',
     'main.resetConfirmYes', 'main.resetConfirmNo', 'main.resetFailed',
-    'err.resetNeedsConfirm', 'log.newTopic', 'about.creator', 'about.creatorName']) {
+    'err.resetNeedsConfirm', 'log.newTopic', 'about.creator', 'about.creatorName',
+    'err.send-failed', 'err.wrong-tab', 'menu.popout', 'main.popoutFailed']) {
     check(typeof I18N.STRINGS.fa[key] === 'string' && I18N.STRINGS.fa[key].length > 0, 'fa has ' + key);
     check(typeof I18N.STRINGS.en[key] === 'string' && I18N.STRINGS.en[key].length > 0, 'en has ' + key);
   }

@@ -93,8 +93,8 @@ const DEFAULT_SCENARIOS = [
   {
     id: 'critique',
     name: 'نقد',
-    description: 'مناظره کلاسیک: جواب مستقل، دو دور نقد و دفاع متقابل، جمع‌بندی',
-    defaultRespondRounds: 2,
+    description: 'مناظره کلاسیک: جواب مستقل، یک دور نقد و دفاع متقابل، جمع‌بندی',
+    defaultRespondRounds: 1,
     anonymous: false,
     outputFormat: 'قوی‌ترین استدلال‌ها، موارد توافق، اختلاف‌های باقی‌مانده، نظر نهایی',
     openingTemplate:
@@ -111,7 +111,7 @@ const DEFAULT_SCENARIOS = [
     builtin: true,
     en: {
       name: 'Critique',
-      description: 'Classic debate: independent answers, two rounds of critique and defence, synthesis',
+      description: 'Classic debate: independent answers, one round of critique and defence, synthesis',
       outputFormat: 'Strongest arguments, points of agreement, remaining disagreements, final opinion',
       openingTemplate:
         'Give an independent, well-reasoned answer to this question or topic, and explain your reasons.\nTopic: {question}',
@@ -129,7 +129,7 @@ const DEFAULT_SCENARIOS = [
     id: 'deep',
     name: 'تحلیل عمیق',
     description: 'تحلیل مستقل با فرض‌ها و ریسک‌ها، بعد به چالش کشیدن فرض‌ها و اصلاح',
-    defaultRespondRounds: 2,
+    defaultRespondRounds: 1,
     anonymous: false,
     outputFormat: 'گزارش ساخت‌یافته: خلاصه، یافته‌های کلیدی، فرض‌های به چالش کشیده‌شده، ریسک‌ها، توصیه‌ها',
     openingTemplate:
@@ -164,7 +164,7 @@ const DEFAULT_SCENARIOS = [
     id: 'factcheck',
     name: 'حقیقت‌یابی',
     description: 'جواب با ادعاها، راستی‌آزمایی ادعاها، اصلاح جواب‌ها، جدول ادعاها',
-    defaultRespondRounds: 2,
+    defaultRespondRounds: 1,
     anonymous: false,
     outputFormat: 'پاسخ درست‌شده به سوال + جدول ادعا | درست / غلط / نامشخص | منبع',
     openingTemplate:

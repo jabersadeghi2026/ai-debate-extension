@@ -19,7 +19,7 @@
   var STRINGS = {
     fa: {
       'app.name': 'شورای هوش مصنوعی',
-      'app.version': '۰٫۲٫۳',
+      'app.version': '۰٫۲٫۴',
       'app.tagline': 'یک موضوع را به چند هوش مصنوعی می‌دهد، جواب‌ها را بین آن‌ها رد و بدل می‌کند تا نقد کنند، و یک هوش مصنوعی جمع‌بندی نهایی را می‌نویسد. بدون کلید API و بدون سرور؛ با اکانت‌های لاگین‌کرده خودتان در سایت هوش مصنوعی‌ها.',
       'app.aboutNote': 'نشانه‌های هر سایت بهترین تلاش بر اساس ساختار فعلی صفحه‌هاست و ممکن است با تغییر ظاهر سایت‌ها نیاز به تست و اصلاح داشته باشد.',
 
@@ -30,6 +30,7 @@
       'menu.output': 'تنظیمات خروجی',
       'menu.log': 'لاگ فعالیت',
       'menu.about': 'درباره',
+      'menu.popout': 'پنجره شناور',
       'menu.language': 'زبان',
 
       'main.questionLabel': 'سوال یا موضوع',
@@ -69,6 +70,7 @@
       'main.minAIs': 'حداقل ۲ هوش مصنوعی انتخاب کنید.',
       'main.startFailed': 'شروع ناموفق بود.',
       'main.beginFailed': 'شروع مناظره ناموفق بود.',
+      'main.popoutFailed': 'باز کردن پنجره شناور ناموفق بود.',
       'main.recheckFailed': 'بررسی دوباره ناموفق بود.',
       'main.retryFailed': 'تلاش دوباره ناموفق بود.',
       'main.synthFailed': 'جمع‌بندی ناموفق: {error}',
@@ -227,7 +229,9 @@
 
       'err.timeout': 'پاسخ نرسید (پایان زمان)',
       'err.aborted': 'متوقف شد',
-      'err.no-input': 'دکمه ارسال پیدا نشد',
+      'err.no-input': 'کادر پیام پیدا نشد',
+      'err.send-failed': 'پیام ارسال نشد',
+      'err.wrong-tab': 'تب روی صفحه دیگری است: {url}',
       'err.internal': 'خطای داخلی: {msg}',
       'err.unsupported-site': 'این سایت پشتیبانی نمی‌شود',
       'err.not-logged-in': 'لاگین انجام نشده',
@@ -294,7 +298,7 @@
     },
     en: {
       'app.name': 'AI Council',
-      'app.version': '0.2.3',
+      'app.version': '0.2.4',
       'app.tagline': 'Give one topic to several AIs, pass their answers between them so they can challenge each other, and let one AI write the final synthesis. No API keys and no server — it uses your own logged-in accounts on the AI sites.',
       'app.aboutNote': 'Each site’s selectors are a best effort based on the current page structure; if a site changes its layout they may need testing and fixing.',
 
@@ -305,6 +309,7 @@
       'menu.output': 'Output settings',
       'menu.log': 'Activity log',
       'menu.about': 'About',
+      'menu.popout': 'Floating window',
       'menu.language': 'Language',
 
       'main.questionLabel': 'Question or topic',
@@ -344,6 +349,7 @@
       'main.minAIs': 'Choose at least 2 AI models.',
       'main.startFailed': 'Could not start.',
       'main.beginFailed': 'Could not start the debate.',
+      'main.popoutFailed': 'Could not open the floating window.',
       'main.recheckFailed': 'Could not check again.',
       'main.retryFailed': 'Retry failed.',
       'main.synthFailed': 'Synthesis failed: {error}',
@@ -502,7 +508,9 @@
 
       'err.timeout': 'No reply received (timed out)',
       'err.aborted': 'Stopped',
-      'err.no-input': 'Send button not found',
+      'err.no-input': 'Message box not found',
+      'err.send-failed': 'Message could not be sent',
+      'err.wrong-tab': 'The tab is on a different page: {url}',
       'err.internal': 'Internal error: {msg}',
       'err.unsupported-site': 'This site is not supported',
       'err.not-logged-in': 'Not logged in',
@@ -626,6 +634,7 @@
    * rendered through the matching key instead of showing Persian. */
   var KNOWN_ERRORS = {
     'دکمه ارسال پیدا نشد': 'err.no-input',
+    'پیام ارسال نشد': 'err.send-failed',
     'پاسخ نرسید (پایان زمان)': 'err.timeout',
     'متوقف شد': 'err.aborted',
     'این سایت پشتیبانی نمی‌شود': 'err.unsupported-site',

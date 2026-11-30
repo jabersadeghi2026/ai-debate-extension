@@ -37,6 +37,8 @@
   let adapters = [];
   let overrides = {};
   let selectedAIs = ['chatgpt', 'claude', 'gemini'];
+  let pendingSynth = null; // user's in-progress synthesiser pick (not yet sent to background)
+  let pendingScenario = null; // user's in-progress scenario pick (not yet sent to background)
   let adapterAdvanced = false;
   let scEditLang = 'fa';
   let outputInstrEdit = null; // working copy {fa, en} of settings.outputInstructions
@@ -189,7 +191,10 @@
       opt.textContent = scenarioName(s);
       sel.appendChild(opt);
     }
-    if (state && state.scenarioId) sel.value = state.scenarioId;
+    // A pick the user made after the last state update (e.g. after the
+    // readiness check) wins over the stored value; otherwise follow state.
+    const wantScenario = pendingScenario || (state && state.scenarioId);
+    if (wantScenario && scenarios.some((s) => s.id === wantScenario)) sel.value = wantScenario;
     updateScenarioDesc();
   }
 
@@ -213,7 +218,11 @@
       opt.textContent = a.name;
       sel.appendChild(opt);
     }
-    if (state && state.synthesizer) sel.value = state.synthesizer;
+    // A pick the user made after the last state update wins over the
+    // stored value; otherwise follow state. (Re-rendering used to
+    // discard the manual pick and silently fall back to 'auto'.)
+    const wantSynth = pendingSynth || (state && state.synthesizer) || 'auto';
+    if ([...sel.options].some((o) => o.value === wantSynth)) sel.value = wantSynth;
   }
 
   function renderPreflight() {
@@ -583,7 +592,13 @@
     closeModal('menuModal');
     await setUiLang('en');
   });
-  $('scenarioSelect').addEventListener('change', updateScenarioDesc);
+  $('scenarioSelect').addEventListener('change', () => {
+    pendingScenario = $('scenarioSelect').value;
+    updateScenarioDesc();
+  });
+  $('synthSelect').addEventListener('change', () => {
+    pendingSynth = $('synthSelect').value;
+  });
 
   $('startBtn').addEventListener('click', async () => {
     $('formError').hidden = true;
@@ -617,17 +632,24 @@
       return;
     }
     state = res.state;
+    // The sent values are now the stored ones; the pending picks are
+    // no longer needed.
+    pendingSynth = null;
+    pendingScenario = null;
     renderAll();
   });
 
   $('beginBtn').addEventListener('click', async () => {
     // After a reset the question lives only in the input box until the
     // user starts; the background takes it from here when state has none.
-    const res = await send({ type: 'council:begin', readyOnly: false, question: $('questionInput').value });
+    // The current synthesiser/scenario picks go along: they may have
+    // changed after the readiness check, and the start-time values are
+    // stale by now.
+    const res = await send({ type: 'council:begin', readyOnly: false, question: $('questionInput').value, synthesizer: $('synthSelect').value, scenarioId: $('scenarioSelect').value });
     if (res && !res.ok) alert(errMsgRes(res, 'main.beginFailed'));
   });
   $('beginReadyBtn').addEventListener('click', async () => {
-    const res = await send({ type: 'council:begin', readyOnly: true, question: $('questionInput').value });
+    const res = await send({ type: 'council:begin', readyOnly: true, question: $('questionInput').value, synthesizer: $('synthSelect').value, scenarioId: $('scenarioSelect').value });
     if (res && !res.ok) alert(errMsgRes(res, 'main.beginFailed'));
   });
   // "New topic": the background refuses to clear a finished debate until
@@ -637,6 +659,8 @@
     const res = await send({ type: 'council:reset', confirmed: !!confirmed });
     if (res && res.ok) {
       state = res.state;
+      pendingSynth = null;
+      pendingScenario = null;
       $('questionInput').value = '';
       renderAll();
     } else if (res && res.error === 'err.resetNeedsConfirm') {
@@ -664,6 +688,11 @@
   $('downloadLogBtn').addEventListener('click', downloadLog);
   $('logDownloadBtn').addEventListener('click', downloadLog);
   $('closeWindowsBtn').addEventListener('click', () => send({ type: 'council:closeWindows' }));
+  $('popoutBtn').addEventListener('click', async () => {
+    closeModal('menuModal');
+    const res = await send({ type: 'council:popout' });
+    if (res && !res.ok) alert(errMsgRes(res, 'main.popoutFailed'));
+  });
   $('retrySynthBtn').addEventListener('click', async () => {
     const res = await send({ type: 'council:retrySynthesis' });
     if (res && !res.ok) alert(errMsgRes(res, 'main.retryFailed'));

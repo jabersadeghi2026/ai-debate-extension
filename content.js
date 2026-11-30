@@ -165,23 +165,102 @@
     };
   }
 
-  function setInputValue(el, text) {
-    el.focus();
-    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-      setter.call(el, text);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      return true;
-    }
-    // contenteditable: use insertText so framework listeners fire.
+  /* Read back what an input/composer currently holds. */
+  function readInputText(el) {
+    if (!el) return '';
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return el.value || '';
+    return el.innerText || el.textContent || '';
+  }
+
+  /* Did the text actually land in the input? Some editors (Grok's
+   * composer) swallow a plain value assignment, so a silent failure
+   * here used to leave the debate waiting 300s for an answer to a
+   * message that was never sent. */
+  function inputHasText(el, text) {
+    const cur = String(readInputText(el) || '').trim();
+    const want = String(text || '').trim();
+    if (!cur || !want) return false;
+    return cur.indexOf(want.slice(0, 30)) !== -1 || want.indexOf(cur) !== -1;
+  }
+
+  function dispatchInputEvent(el) {
     try {
-      document.execCommand('selectAll', false, null);
-      const ok = document.execCommand('insertText', false, text);
-      if (ok) return true;
+      if (typeof InputEvent !== 'undefined') {
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+      } else if (typeof Event !== 'undefined') {
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  /* React-style editors ignore a plain `el.value = x`; the framework
+   * only notices when its own native setter is used. */
+  function setNativeValue(el, text) {
+    try {
+      const proto = el.tagName === 'TEXTAREA'
+        ? (typeof window !== 'undefined' && window.HTMLTextAreaElement ? window.HTMLTextAreaElement.prototype : null)
+        : (typeof window !== 'undefined' && window.HTMLInputElement ? window.HTMLInputElement.prototype : null);
+      const desc = proto && Object.getOwnPropertyDescriptor(proto, 'value');
+      if (desc && desc.set) { desc.set.call(el, text); return true; }
     } catch (e) { /* fall through */ }
-    el.textContent = text;
-    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
-    return true;
+    try { el.value = text; return true; } catch (e) { return false; }
+  }
+
+  function setEditableText(el, text) {
+    try { if (el.focus) el.focus(); } catch (e) { /* ignore */ }
+    try {
+      const sel = (typeof window !== 'undefined' && window.getSelection) ? window.getSelection() : null;
+      if (sel && sel.selectAllChildren) sel.selectAllChildren(el);
+      if (typeof document !== 'undefined' && document.execCommand) {
+        if (document.execCommand('insertText', false, text)) return true;
+      }
+    } catch (e) { /* fall through */ }
+    try {
+      el.textContent = text;
+      dispatchInputEvent(el);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* Set the text and verify it stuck; tries the framework-friendly
+   * methods in order. Returns true only when the input really holds
+   * the text. */
+  function setInputValueVerified(el, text) {
+    if (!el) return false;
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      if (setNativeValue(el, text)) {
+        dispatchInputEvent(el);
+        if (inputHasText(el, text)) return true;
+      }
+      return inputHasText(el, text);
+    }
+    if (setEditableText(el, text) && inputHasText(el, text)) return true;
+    try {
+      el.textContent = text;
+      dispatchInputEvent(el);
+    } catch (e) { /* ignore */ }
+    return inputHasText(el, text);
+  }
+
+  /* Every visible input that could be the composer, best first: the
+   * adapter's selectors in order, then the largest editable on the
+   * page. sendPrompt tries them until one really takes the text. */
+  function findInputCandidates() {
+    const out = [];
+    const seen = new Set();
+    const add = (el, selector) => {
+      if (el && isVisible(el) && !seen.has(el)) { seen.add(el); out.push({ el, selector }); }
+    };
+    if (adapter) {
+      for (const sel of adapter.input || []) {
+        let list = [];
+        try { list = Array.from(document.querySelectorAll(sel)); } catch (e) { continue; }
+        for (const el of list) add(el, sel);
+      }
+    }
+    const fb = findInputFallback();
+    if (fb.el) add(fb.el, fb.selector);
+    return out;
   }
 
   function clickSend() {
@@ -211,22 +290,42 @@
 
   async function sendPrompt(text, jobId, timeoutMs) {
     const startedAt = Date.now();
-    const input = findInput();
-    if (!input.el) {
-      return { ok: false, error: 'دکمه ارسال پیدا نشد', errorKey: 'no-input' };
+    const candidates = findInputCandidates();
+    if (!candidates.length) {
+      return { ok: false, error: 'کادر پیام پیدا نشد', errorKey: 'no-input' };
     }
     const baseline = lastAnswerText();
     const baselineCount = findAnswerElements().length;
 
-    setInputValue(input.el, text);
-    await sleep(300);
+    // Try each candidate input until one really takes the text.
+    let input = null;
+    for (const cand of candidates) {
+      if (setInputValueVerified(cand.el, text)) { input = cand; break; }
+    }
+    if (!input) {
+      // The text never landed in any input: fail fast with a clear
+      // error instead of waiting for an answer that can never come.
+      return { ok: false, error: 'پیام ارسال نشد', errorKey: 'send-failed' };
+    }
+
     let sent = clickSend();
     if (!sent) {
       // Many chats send on Enter when the button is hidden/disabled.
       pressEnter(input.el);
       sent = true;
     }
-    await sleep(800);
+    // Confirm the message really left the box (it cleared, or the
+    // model started generating). If it did not, fail fast.
+    let sendConfirmed = false;
+    const wantHead = String(text || '').trim().slice(0, 30);
+    for (let i = 0; i < 12; i++) {
+      await sleep(250);
+      const cur = String(readInputText(input.el) || '').trim();
+      if (!cur || cur.indexOf(wantHead) === -1 || isGenerating()) { sendConfirmed = true; break; }
+    }
+    if (!sendConfirmed) {
+      return { ok: false, error: 'پیام ارسال نشد', errorKey: 'send-failed' };
+    }
 
     const pollMs = (typeof ADAPTER_DEFAULTS !== 'undefined' ? ADAPTER_DEFAULTS.pollMs : 1000);
     const stablePolls = (typeof ADAPTER_DEFAULTS !== 'undefined' ? ADAPTER_DEFAULTS.stablePolls : 3);
@@ -363,6 +462,11 @@
       findAnswerSelector,
       findAnswerElements,
       lastAnswerText,
+      readInputText,
+      inputHasText,
+      setInputValueVerified,
+      findInputCandidates,
+      sendPrompt,
       _setAdapterForTest: (a) => { adapter = a; }
     };
   }

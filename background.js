@@ -209,6 +209,22 @@ async function ensureContentScript(tabId) {
   return ping();
 }
 
+/* Is the tab still on the adapter's site? A tab that followed a login
+ * redirect (e.g. Microsoft sign-in) has no content script and no
+ * composer; report its real URL instead of a generic no-response. */
+async function tabHostMismatch(tabId, aiId) {
+  const adapter = getAdapter(aiId);
+  if (!adapter) return { mismatch: false, url: '' };
+  let tab = null;
+  try { tab = await chrome.tabs.get(tabId); } catch (e) { return { mismatch: false, url: '' }; }
+  const url = (tab && tab.url) || '';
+  let host = '';
+  try { host = new URL(url).hostname; } catch (e) { host = ''; }
+  if (!host) return { mismatch: false, url };
+  const ok = host === adapter.host || host.endsWith('.' + adapter.host);
+  return { mismatch: !ok, url };
+}
+
 async function openAIWindow(aiId, bounds, opts) {
   const adapter = getAdapter(aiId);
   // Re-use an existing tab for this site if one is already open, moving it
@@ -257,6 +273,8 @@ async function checkReadiness(aiId) {
   const tabId = state.tabs[aiId];
   if (!tabId) return { ok: false, error: 'err.tab-not-open' };
   await waitForTabComplete(tabId, 20000);
+  const mm = await tabHostMismatch(tabId, aiId);
+  if (mm.mismatch) return { ok: false, loggedIn: false, inputFound: false, inputEnabled: false, error: 'err.wrong-tab', errorParams: { url: mm.url } };
   let alive = await ensureContentScript(tabId);
   if (!alive) return { ok: false, loggedIn: false, inputFound: false, inputEnabled: false, error: 'err.not-connected' };
   const res = await sendToTab(tabId, { type: 'council:readiness' }, 10000);
@@ -765,7 +783,16 @@ async function handlePanelMessage(msg) {
     case 'council:testSelectors': {
       const tabId = state && state.tabs[msg.aiId];
       if (!tabId) return { ok: false, error: 'err.tabClosed' };
-      const res = await sendToTab(tabId, { type: 'council:testSelectors' }, 10000);
+      const mm = await tabHostMismatch(tabId, msg.aiId);
+      if (mm.mismatch) return { ok: false, error: 'err.wrong-tab', errorParams: { url: mm.url } };
+      let res = await sendToTab(tabId, { type: 'council:testSelectors' }, 10000);
+      if (!res) {
+        // The content script may not have loaded (e.g. the tab was
+        // opened before the extension was installed): inject it once
+        // and try again before reporting no-response.
+        await ensureContentScript(tabId);
+        res = await sendToTab(tabId, { type: 'council:testSelectors' }, 10000);
+      }
       return res || { ok: false, error: 'err.no-response' };
     }
 
@@ -816,6 +843,18 @@ async function handlePanelMessage(msg) {
         state.question = q;
         saveNow();
       }
+      // Picks made in the panel after the readiness check (synthesiser,
+      // scenario) are sent with begin: the start-time values are stale
+      // by then, and the user expects the current selection to win.
+      if (typeof msg.synthesizer === 'string' && msg.synthesizer &&
+          (msg.synthesizer === 'auto' || getAdapter(msg.synthesizer))) {
+        state.synthesizer = msg.synthesizer;
+      }
+      if (typeof msg.scenarioId === 'string' && msg.scenarioId) {
+        const recs = (scenarioRecords && scenarioRecords.length) ? scenarioRecords : cloneScenarios();
+        if (recs.some((s) => s.id === msg.scenarioId)) state.scenarioId = msg.scenarioId;
+      }
+      saveNow();
       const readyOnly = !!msg.readyOnly;
       if (readyOnly) {
         const readyIds = state.participantIds.filter((id) => state.readiness[id] && state.readiness[id].ok);
@@ -936,6 +975,21 @@ async function handlePanelMessage(msg) {
       state.windows = {};
       saveNow();
       return { ok: true };
+    }
+
+    case 'council:popout': {
+      // Open the same panel page as a standalone floating window, so the
+      // UI is not tied to a tab. The side panel keeps working as before;
+      // the window instance receives the same state broadcasts.
+      try {
+        const win = await chrome.windows.create({
+          url: chrome.runtime.getURL('sidepanel.html'),
+          type: 'popup', width: 420, height: 800, focused: true
+        });
+        return { ok: true, windowId: win && win.id };
+      } catch (e) {
+        return { ok: false, error: 'err.generic' };
+      }
     }
 
     default:

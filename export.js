@@ -10,9 +10,11 @@
  *
  * Bilingual reports: opts.reportLang is 'fa' (default) or 'en'.
  *  - Persian report: RTL paragraphs/tables, B Nazanin font (changeable in
- *    settings), Latin terms wrapped in Unicode bidi isolates
- *    (LRI U+2066 ... PDI U+2069) as separate LTR runs.
- *  - English report: LTR paragraphs/tables, Calibri font, no isolation.
+ *    settings). Latin terms become separate LTR runs with their own
+ *    proofing language (en-US); Persian runs are fa-IR — so Word
+ *    spell-checks each run in the right language and no raw bidi
+ *    control characters (U+2066/U+2069) ever reach the text.
+ *  - English report: LTR paragraphs/tables, Calibri font, en-US runs.
  */
 
 (function () {
@@ -36,7 +38,27 @@
   const LATIN_RUN = /[\(A-Za-z0-9][A-Za-z0-9\s\.\,\:\;\/\_\%\+\-\@\(\)]*[A-Za-z0-9\)]|[A-Za-z0-9]/g;
 
   function isolateLatin(text) {
+    // Kept for compatibility; the .docx builder no longer uses raw
+    // isolates (see runs() below) — they showed up as visible marks
+    // in Word because B Nazanin has no glyphs for them.
     return String(text || '').replace(LATIN_RUN, (m) => LRI + m + PDI);
+  }
+
+  /* Split text into Persian / Latin segments. Latin runs become their
+   * own runs so Word can give each run its own proofing language and
+   * direction — no raw U+2066/U+2069 isolates in the text. */
+  function splitSegments(text) {
+    const src = String(text || '');
+    const out = [];
+    let last = 0;
+    for (const m of src.matchAll(LATIN_RUN)) {
+      const idx = m.index;
+      if (idx > last) out.push({ text: src.slice(last, idx), latin: false });
+      out.push({ text: m[0], latin: true });
+      last = idx + m[0].length;
+    }
+    if (last < src.length) out.push({ text: src.slice(last), latin: false });
+    return out.filter((s) => s.text);
   }
 
   /* Translate a report/UI key in the report language. Falls back to the
@@ -248,13 +270,22 @@
     const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, BorderStyle } = docx;
 
     function runs(text, extra) {
-      // Persian report: split into Persian and Latin segments; wrap Latin
-      // in bidi isolates. English report: plain runs, no isolation.
-      const src = isFa ? isolateLatin(text) : String(text || '');
-      const parts = isFa
-        ? src.split(/(\u2066[^\u2069]*\u2069)/g).filter(Boolean)
-        : [src];
-      return parts.map((p) => new TextRun(Object.assign({ text: p, font }, extra || {})));
+      // Persian report: split into Persian and Latin segments; each
+      // segment is its own run with the matching proofing language
+      // (fa-IR / en-US) and direction, so Word spell-checks Persian
+      // as Persian and never shows isolate marks. English report:
+      // plain en-US runs, no splitting.
+      const base = Object.assign({}, extra || {});
+      if (!isFa) {
+        return [new TextRun(Object.assign(
+          { text: String(text || ''), font, language: { value: 'en-US' } }, base))];
+      }
+      return splitSegments(text).map((seg) => new TextRun(Object.assign({
+        text: seg.text,
+        font,
+        language: seg.latin ? { value: 'en-US' } : { value: 'fa-IR', bidirectional: 'fa-IR' },
+        rightToLeft: !seg.latin
+      }, base)));
     }
 
     function para(text, extra) {

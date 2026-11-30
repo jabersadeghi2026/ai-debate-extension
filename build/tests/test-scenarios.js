@@ -46,7 +46,7 @@ for (const s of S.DEFAULT_SCENARIOS) {
 const crit = S.getDefaultScenario('critique');
 const phases2 = S.buildPhaseList(crit, 1);
 check(phases2.length === 2, 'override rounds=1 gives 2 phases');
-check(crit.defaultRespondRounds === 2, 'saved scenario default unchanged');
+check(crit.defaultRespondRounds === 1, 'saved scenario default unchanged');
 const phases3 = S.buildPhaseList(crit, 3);
 check(phases3.length === 4, 'override rounds=3 gives 4 phases');
 const phasesClamped = S.buildPhaseList(crit, 9);
