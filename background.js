@@ -302,7 +302,7 @@ function finishJob(jobId, result) {
   return false;
 }
 
-function sendToAI(aiId, text, phaseIndex) {
+function sendToAI(aiId, text, phaseIndex, opts) {
   const tabId = state.tabs[aiId];
   const jobId = 'job-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   const timeoutMs = ADAPTER_DEFAULTS.timeoutMs + 60000;
@@ -315,7 +315,7 @@ function sendToAI(aiId, text, phaseIndex) {
       resolve({ ok: false, error: 'err.timeout', errorKey: 'timeout' });
     }, timeoutMs);
     registerPendingJob(jobId, aiId, phaseIndex, resolve, timer);
-    chrome.tabs.sendMessage(tabId, { type: 'council:send', text, jobId, timeoutMs: ADAPTER_DEFAULTS.timeoutMs }, (resp) => {
+    chrome.tabs.sendMessage(tabId, { type: 'council:send', text, jobId, timeoutMs: ADAPTER_DEFAULTS.timeoutMs, clearFirst: !!(opts && opts.clearFirst) }, (resp) => {
       if (chrome.runtime.lastError) return; // answer event or timeout will settle it
       if (resp) finishJob(jobId, resp);
     });
@@ -324,9 +324,9 @@ function sendToAI(aiId, text, phaseIndex) {
 
 /* Never throws: a dead tab or a messaging failure becomes an error result
  * instead of an unhandled rejection that would stall the debate. */
-async function safeSendToAI(aiId, text, phaseIndex) {
+async function safeSendToAI(aiId, text, phaseIndex, opts) {
   try {
-    return await sendToAI(aiId, text, phaseIndex);
+    return await sendToAI(aiId, text, phaseIndex, opts);
   } catch (e) {
     return { ok: false, error: 'خطای داخلی: ' + (e && e.message), errorKey: 'internal' };
   }
@@ -429,7 +429,11 @@ async function runPhase(phaseIndex) {
     state.aiStatus[aiId] = 'typing';
     log('send', aiId, 'log.sendMessage', { label: phase.label });
     broadcast();
-    const res = await safeSendToAI(aiId, prompt, phaseIndex);
+    // The opening prompt of a new debate goes into a composer that
+    // must be empty first: a draft restored by the site itself (e.g.
+    // ChatGPT in a fresh chat) must not survive into the new topic.
+    // Later rounds never clear: the box is empty after a sent message.
+    const res = await safeSendToAI(aiId, prompt, phaseIndex, phase.kind === 'opening' ? { clearFirst: true } : null);
     // The answer event may already have applied this result (idempotent
     // apply); only apply here when no answer is stored yet.
     const existing = (state.answers[phaseIndex] || {})[aiId];
@@ -725,6 +729,21 @@ async function resetDebate() {
   saveNow();
   broadcast(true);
   const readiness = await runPreflight(state.participantIds.slice(), state.screen, { fresh: true, quiet: true });
+  // A fresh chat can restore the site's own draft of the previous
+  // debate's prompt (ChatGPT does this); empty every composer now so
+  // no stale text survives into the new topic. Failures are logged;
+  // the opening send clears again before inserting its prompt.
+  for (const aiId of state.participantIds) {
+    const tabId = state.tabs[aiId];
+    if (!tabId) continue;
+    const res = await sendToTab(tabId, { type: 'council:clearInput' }, 8000);
+    if (!res || !res.ok) {
+      const detail = res && res.failed && res.failed.length
+        ? res.failed.join(', ')
+        : I18N.t(uiLang(), 'err.no-response');
+      log('error', aiId, 'log.clearInputFailed', { error: detail });
+    }
+  }
   return { ok: true, state, readiness };
 }
 
@@ -854,6 +873,39 @@ async function handlePanelMessage(msg) {
         const recs = (scenarioRecords && scenarioRecords.length) ? scenarioRecords : cloneScenarios();
         if (recs.some((s) => s.id === msg.scenarioId)) state.scenarioId = msg.scenarioId;
       }
+      // A pick the user made in the panel after the readiness check
+      // (the model list): the begin-time selection wins over the
+      // start-time one, mirroring the synthesiser/scenario picks.
+      if (Array.isArray(msg.participantIds) && msg.participantIds.length >= 2 && msg.participantIds.length <= 4 &&
+          msg.participantIds.every((id) => getAdapter(id))) {
+        const prevIds = state.participantIds || [];
+        const changed = msg.participantIds.length !== prevIds.length ||
+          msg.participantIds.some((id) => !prevIds.includes(id));
+        if (changed) {
+          state.participantIds = msg.participantIds.slice();
+          state.aiStatus = Object.fromEntries(state.participantIds.map((id) => [id, state.aiStatus[id] || 'waiting']));
+          // Models added after the check have no tab yet: open their
+          // window (re-using an already-open tab for the site) and
+          // check their readiness, so begin does not stall on them.
+          const bounds = gridBounds(state.participantIds.length, state.screen);
+          for (let i = 0; i < state.participantIds.length; i++) {
+            const id = state.participantIds[i];
+            if (!state.tabs[id]) {
+              try {
+                state.tabs[id] = await openAIWindow(id, bounds[i], {});
+              } catch (e) {
+                log('error', id, 'log.openWindowFailed', { error: (e && e.message) || '' });
+                state.tabs[id] = null;
+              }
+            }
+          }
+          for (const id of state.participantIds) {
+            if (!state.readiness[id]) state.readiness[id] = await checkReadiness(id);
+          }
+          saveNow();
+          broadcast(true);
+        }
+      }
       saveNow();
       const readyOnly = !!msg.readyOnly;
       if (readyOnly) {
@@ -916,7 +968,7 @@ async function handlePanelMessage(msg) {
       state.aiStatus[aiId] = 'typing';
       log('send', aiId, 'log.retry', { label: phase.label });
       broadcast(true);
-      const res = await safeSendToAI(aiId, prompt, phaseIndex);
+      const res = await safeSendToAI(aiId, prompt, phaseIndex, phase.kind === 'opening' ? { clearFirst: true } : null);
       const existing = (state.answers[phaseIndex] || {})[aiId];
       if (!existing || existing.status !== 'done') {
         applyAnswer(aiId, phaseIndex, res, null);

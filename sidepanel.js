@@ -39,6 +39,7 @@
   let selectedAIs = ['chatgpt', 'claude', 'gemini'];
   let pendingSynth = null; // user's in-progress synthesiser pick (not yet sent to background)
   let pendingScenario = null; // user's in-progress scenario pick (not yet sent to background)
+  let pendingAIs = null; // user's in-progress model selection (not yet sent to background)
   let adapterAdvanced = false;
   let scEditLang = 'fa';
   let outputInstrEdit = null; // working copy {fa, en} of settings.outputInstructions
@@ -156,28 +157,65 @@
 
   /* ---------- rendering ---------- */
 
+  /* Multi-select dropdown for the AI models. Closed, it shows the names
+   * of the selected models (or the count + first names when many are
+   * selected); open, it is a checkbox list. The 2–4 rule is enforced
+   * here: a 5th model cannot be ticked, and dropping below 2 is refused
+   * with a message. */
+  function aiDropdownLabel() {
+    const names = selectedAIs.map(adapterName);
+    if (!names.length) return t('main.aiNoneSelected');
+    const sep = uiLang === 'fa' ? '، ' : ', ';
+    if (names.length <= 2) return names.join(sep);
+    return t('main.aiSelectedNames', { n: fmtN(names.length), names: names.slice(0, 2).join(sep) });
+  }
+
+  function setDropdownOpen(open) {
+    const dd = $('aiDropdown');
+    const list = $('aiDropdownList');
+    const btn = $('aiDropdownBtn');
+    if (!dd || !list || !btn) return;
+    dd.classList.toggle('open', !!open);
+    list.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   function renderAIPicker() {
-    const box = $('aiPicker');
-    box.innerHTML = '';
+    const btn = $('aiDropdownBtn');
+    const list = $('aiDropdownList');
+    if (!btn || !list) return;
+    $('aiDropdownLabel').textContent = aiDropdownLabel();
+    list.innerHTML = '';
     for (const a of adapters) {
       const label = document.createElement('label');
-      label.className = 'ai-check';
+      label.className = 'ai-option' + ((!selectedAIs.includes(a.id) && selectedAIs.length >= 4) ? ' disabled' : '');
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = selectedAIs.includes(a.id);
       cb.disabled = !cb.checked && selectedAIs.length >= 4;
       cb.addEventListener('change', () => {
         if (cb.checked) {
-          if (selectedAIs.length < 4) selectedAIs.push(a.id);
-          else cb.checked = false;
-        } else {
+          if (selectedAIs.length < 4) {
+            selectedAIs.push(a.id);
+          } else {
+            cb.checked = false;
+          }
+        } else if (selectedAIs.length > 2) {
           selectedAIs = selectedAIs.filter((x) => x !== a.id);
+        } else {
+          // Refuse to drop below 2 models.
+          cb.checked = true;
+          $('formError').textContent = t('main.minAIs');
+          $('formError').hidden = false;
+          return;
         }
+        pendingAIs = selectedAIs.slice();
+        $('formError').hidden = true;
         renderAIPicker();
       });
       label.appendChild(cb);
       label.appendChild(document.createTextNode(a.name));
-      box.appendChild(label);
+      list.appendChild(label);
     }
     $('aiCounter').textContent = t('main.aiSelected', { n: fmtN(selectedAIs.length) });
   }
@@ -599,6 +637,17 @@
   $('synthSelect').addEventListener('change', () => {
     pendingSynth = $('synthSelect').value;
   });
+  $('aiDropdownBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    setDropdownOpen($('aiDropdownList').hidden);
+  });
+  document.addEventListener('click', (e) => {
+    const dd = $('aiDropdown');
+    if (dd && !dd.contains(e.target)) setDropdownOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setDropdownOpen(false);
+  });
 
   $('startBtn').addEventListener('click', async () => {
     $('formError').hidden = true;
@@ -636,6 +685,7 @@
     // no longer needed.
     pendingSynth = null;
     pendingScenario = null;
+    pendingAIs = null;
     renderAll();
   });
 
@@ -645,11 +695,11 @@
     // The current synthesiser/scenario picks go along: they may have
     // changed after the readiness check, and the start-time values are
     // stale by now.
-    const res = await send({ type: 'council:begin', readyOnly: false, question: $('questionInput').value, synthesizer: $('synthSelect').value, scenarioId: $('scenarioSelect').value });
+    const res = await send({ type: 'council:begin', readyOnly: false, question: $('questionInput').value, synthesizer: $('synthSelect').value, scenarioId: $('scenarioSelect').value, participantIds: (pendingAIs || selectedAIs).slice() });
     if (res && !res.ok) alert(errMsgRes(res, 'main.beginFailed'));
   });
   $('beginReadyBtn').addEventListener('click', async () => {
-    const res = await send({ type: 'council:begin', readyOnly: true, question: $('questionInput').value, synthesizer: $('synthSelect').value, scenarioId: $('scenarioSelect').value });
+    const res = await send({ type: 'council:begin', readyOnly: true, question: $('questionInput').value, synthesizer: $('synthSelect').value, scenarioId: $('scenarioSelect').value, participantIds: (pendingAIs || selectedAIs).slice() });
     if (res && !res.ok) alert(errMsgRes(res, 'main.beginFailed'));
   });
   // "New topic": the background refuses to clear a finished debate until
@@ -661,6 +711,7 @@
       state = res.state;
       pendingSynth = null;
       pendingScenario = null;
+      pendingAIs = null;
       $('questionInput').value = '';
       renderAll();
     } else if (res && res.error === 'err.resetNeedsConfirm') {

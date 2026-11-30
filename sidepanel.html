@@ -46,7 +46,13 @@
       <span class="field-label" data-i18n="main.aiLabel">هوش مصنوعی‌ها</span>
       <span id="aiCounter" class="muted">۰ انتخاب شده</span>
     </div>
-    <div id="aiPicker" class="ai-picker"></div>
+    <div class="ai-dropdown" id="aiDropdown">
+      <button id="aiDropdownBtn" class="ai-dropdown-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+        <span id="aiDropdownLabel" class="ai-dropdown-label"></span>
+        <span class="ai-dropdown-caret" aria-hidden="true">▾</span>
+      </button>
+      <div id="aiDropdownList" class="ai-dropdown-list" role="listbox" hidden></div>
+    </div>
     <p class="muted small" data-i18n="main.aiHint">حداقل ۲ و حداکثر ۴ مدل انتخاب کنید.</p>
   </section>
 

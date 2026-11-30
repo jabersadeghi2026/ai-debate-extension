@@ -19,7 +19,7 @@
   var STRINGS = {
     fa: {
       'app.name': 'شورای هوش مصنوعی',
-      'app.version': '۰٫۲٫۴',
+      'app.version': '۰٫۲٫۵',
       'app.tagline': 'یک موضوع را به چند هوش مصنوعی می‌دهد، جواب‌ها را بین آن‌ها رد و بدل می‌کند تا نقد کنند، و یک هوش مصنوعی جمع‌بندی نهایی را می‌نویسد. بدون کلید API و بدون سرور؛ با اکانت‌های لاگین‌کرده خودتان در سایت هوش مصنوعی‌ها.',
       'app.aboutNote': 'نشانه‌های هر سایت بهترین تلاش بر اساس ساختار فعلی صفحه‌هاست و ممکن است با تغییر ظاهر سایت‌ها نیاز به تست و اصلاح داشته باشد.',
 
@@ -40,6 +40,8 @@
       'main.roundsPlaceholder': 'پیش‌فرض سناریو',
       'main.aiLabel': 'هوش مصنوعی‌ها',
       'main.aiSelected': '{n} انتخاب شده',
+      'main.aiNoneSelected': 'مدل‌ها را انتخاب کنید',
+      'main.aiSelectedNames': '{n} مدل انتخاب شده: {names}، …',
       'main.aiHint': 'حداقل ۲ و حداکثر ۴ مدل انتخاب کنید.',
       'main.synthLabel': 'جمع‌بندی‌کننده',
       'main.synthAuto': 'خودکار (رأی‌گیری بین شرکت‌کننده‌ها)',
@@ -231,6 +233,7 @@
       'err.aborted': 'متوقف شد',
       'err.no-input': 'کادر پیام پیدا نشد',
       'err.send-failed': 'پیام ارسال نشد',
+      'err.input-not-cleared': 'کادر پیام خالی نشد',
       'err.wrong-tab': 'تب روی صفحه دیگری است: {url}',
       'err.internal': 'خطای داخلی: {msg}',
       'err.unsupported-site': 'این سایت پشتیبانی نمی‌شود',
@@ -285,6 +288,7 @@
       'log.debateDone': 'مناظره تمام شد',
       'log.stoppedByUser': 'مناظره توسط کاربر متوقف شد',
       'log.newTopic': 'موضوع جدید شروع شد',
+      'log.clearInputFailed': 'خالی کردن کادر پیام ناموفق بود: {error}',
       'log.retry': 'تلاش دوباره در {label}',
       'log.skipped': 'از ادامه مناظره کنار گذاشته شد',
       'log.forcedDone': 'به صورت اجباری تمام‌شده اعلام شد',
@@ -298,7 +302,7 @@
     },
     en: {
       'app.name': 'AI Council',
-      'app.version': '0.2.4',
+      'app.version': '0.2.5',
       'app.tagline': 'Give one topic to several AIs, pass their answers between them so they can challenge each other, and let one AI write the final synthesis. No API keys and no server — it uses your own logged-in accounts on the AI sites.',
       'app.aboutNote': 'Each site’s selectors are a best effort based on the current page structure; if a site changes its layout they may need testing and fixing.',
 
@@ -319,6 +323,8 @@
       'main.roundsPlaceholder': 'Scenario default',
       'main.aiLabel': 'AI models',
       'main.aiSelected': '{n} selected',
+      'main.aiNoneSelected': 'Choose models',
+      'main.aiSelectedNames': '{n} models selected: {names}, …',
       'main.aiHint': 'Choose at least 2 and at most 4 models.',
       'main.synthLabel': 'Synthesiser',
       'main.synthAuto': 'Automatic (participants vote)',
@@ -510,6 +516,7 @@
       'err.aborted': 'Stopped',
       'err.no-input': 'Message box not found',
       'err.send-failed': 'Message could not be sent',
+      'err.input-not-cleared': 'Could not clear the message box',
       'err.wrong-tab': 'The tab is on a different page: {url}',
       'err.internal': 'Internal error: {msg}',
       'err.unsupported-site': 'This site is not supported',
@@ -564,6 +571,7 @@
       'log.debateDone': 'Debate finished',
       'log.stoppedByUser': 'Debate stopped by user',
       'log.newTopic': 'New topic started',
+      'log.clearInputFailed': 'Could not clear the message box: {error}',
       'log.retry': 'Retrying in {label}',
       'log.skipped': 'Removed from the rest of the debate',
       'log.forcedDone': 'Marked as done manually',
@@ -635,6 +643,7 @@
   var KNOWN_ERRORS = {
     'دکمه ارسال پیدا نشد': 'err.no-input',
     'پیام ارسال نشد': 'err.send-failed',
+    'کادر پیام خالی نشد': 'err.input-not-cleared',
     'پاسخ نرسید (پایان زمان)': 'err.timeout',
     'متوقف شد': 'err.aborted',
     'این سایت پشتیبانی نمی‌شود': 'err.unsupported-site',

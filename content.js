@@ -242,6 +242,53 @@
     return inputHasText(el, text);
   }
 
+  /* Clear a composer completely. Textarea/input: select-all + delete,
+   * then the native setter to '' with an input event (React-style
+   * editors only notice the native setter). Contenteditable: select
+   * all + delete, with a direct text wipe as a fallback for editors
+   * whose execCommand is a no-op. */
+  function clearTextInput(el) {
+    try { if (el.focus) el.focus(); } catch (e) { /* ignore */ }
+    try { if (el.select) el.select(); } catch (e) { /* ignore */ }
+    try { if (typeof document !== 'undefined' && document.execCommand) document.execCommand('delete', false, null); } catch (e) { /* ignore */ }
+    setNativeValue(el, '');
+    dispatchInputEvent(el);
+    try { el.value = ''; } catch (e) { /* ignore */ }
+    dispatchInputEvent(el);
+  }
+
+  function clearEditable(el) {
+    try { if (el.focus) el.focus(); } catch (e) { /* ignore */ }
+    try {
+      const sel = (typeof window !== 'undefined' && window.getSelection) ? window.getSelection() : null;
+      if (sel && sel.selectAllChildren) sel.selectAllChildren(el);
+    } catch (e) { /* ignore */ }
+    try { if (typeof document !== 'undefined' && document.execCommand) document.execCommand('delete', false, null); } catch (e) { /* ignore */ }
+    try { el.textContent = ''; } catch (e) { /* ignore */ }
+    dispatchInputEvent(el);
+  }
+
+  function clearInput(el) {
+    if (!el) return false;
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') clearTextInput(el);
+    else clearEditable(el);
+    return true;
+  }
+
+  /* Clear the input and confirm it is really empty. Some sites restore
+   * a draft a moment after the page loads (ChatGPT restores the previous
+   * unsent draft in a fresh chat), so after each clear we wait briefly
+   * and re-check; if the text came back we clear again, up to 3 tries. */
+  async function clearInputVerified(el) {
+    if (!el) return false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      clearInput(el);
+      await sleep(300);
+      if (String(readInputText(el) || '').trim() === '') return true;
+    }
+    return false;
+  }
+
   /* Every visible input that could be the composer, best first: the
    * adapter's selectors in order, then the largest editable on the
    * page. sendPrompt tries them until one really takes the text. */
@@ -288,23 +335,37 @@
     } catch (e) { /* background may be asleep; harmless */ }
   }
 
-  async function sendPrompt(text, jobId, timeoutMs) {
+  async function sendPrompt(text, jobId, timeoutMs, opts) {
     const startedAt = Date.now();
     const candidates = findInputCandidates();
     if (!candidates.length) {
       return { ok: false, error: 'کادر پیام پیدا نشد', errorKey: 'no-input' };
     }
+    const clearFirst = !!(opts && opts.clearFirst);
     const baseline = lastAnswerText();
     const baselineCount = findAnswerElements().length;
 
-    // Try each candidate input until one really takes the text.
+    // Try each candidate input until one really takes the text. When
+    // clearFirst is set (opening prompt of a new debate), the input is
+    // emptied first — a draft restored by the site itself (e.g. ChatGPT
+    // in a fresh chat) must not survive into the new debate — and the
+    // new prompt is only inserted into an input that was verified empty.
+    // A candidate that cannot be cleared is skipped, not written into.
     let input = null;
+    let anyCleared = false;
     for (const cand of candidates) {
+      if (clearFirst) {
+        if (!(await clearInputVerified(cand.el))) continue;
+        anyCleared = true;
+      }
       if (setInputValueVerified(cand.el, text)) { input = cand; break; }
     }
     if (!input) {
       // The text never landed in any input: fail fast with a clear
       // error instead of waiting for an answer that can never come.
+      if (clearFirst && !anyCleared) {
+        return { ok: false, error: 'کادر پیام خالی نشد', errorKey: 'input-not-cleared' };
+      }
       return { ok: false, error: 'پیام ارسال نشد', errorKey: 'send-failed' };
     }
 
@@ -426,10 +487,26 @@
       sendResponse({ ok: true });
       return false;
     }
+    if (msg.type === 'council:clearInput') {
+      // "New topic" cleanup: empty every composer candidate and report
+      // which ones could not be cleared. Async (clearing verifies with
+      // a settle delay), so the response goes out later.
+      (async () => {
+        const cands = findInputCandidates();
+        let cleared = 0;
+        const failed = [];
+        for (const cand of cands) {
+          if (await clearInputVerified(cand.el)) cleared++;
+          else failed.push(cand.selector);
+        }
+        sendResponse({ ok: cleared > 0 && failed.length === 0, cleared, failed });
+      })();
+      return true;
+    }
     if (msg.type === 'council:send') {
       const jobId = msg.jobId || ('job-' + Date.now());
       currentJob = { jobId, abort: false };
-      sendPrompt(String(msg.text || ''), jobId, msg.timeoutMs)
+      sendPrompt(String(msg.text || ''), jobId, msg.timeoutMs, { clearFirst: !!msg.clearFirst })
         .then((result) => {
           if (currentJob && currentJob.jobId === jobId) currentJob = null;
           try {
@@ -465,6 +542,8 @@
       readInputText,
       inputHasText,
       setInputValueVerified,
+      clearInput,
+      clearInputVerified,
       findInputCandidates,
       sendPrompt,
       _setAdapterForTest: (a) => { adapter = a; }
