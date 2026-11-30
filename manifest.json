@@ -1,1 +1,78 @@
-{"action":{"default_icon":{"128":"icons/icon128.png","16":"icons/icon16.png","48":"icons/icon48.png"},"default_title":"شورای هوش مصنوعی"},"background":{"service_worker":"background.js"},"content_scripts":[{"js":["adapters.js","content.js"],"matches":["*://*.chatgpt.com/*","*://*.claude.ai/*","*://*.gemini.google.com/*","*://*.chat.deepseek.com/*","*://*.grok.com/*","*://*.perplexity.ai/*","*://*.copilot.microsoft.com/*","*://*.meta.ai/*","*://*.chat.mistral.ai/*","*://*.chat.qwen.ai/*"],"run_at":"document_idle"}],"default_locale":"fa","description":"یک موضوع را به چند هوش مصنوعی بدهید؛ جواب‌ها را بین آن‌ها رد و بدل کنید تا نقد کنند و یک هوش مصنوعی جمع‌بندی نهایی را بنویسد. بدون کلید API و بدون سرور — با اکانت‌های لاگین‌کرده خودتان.","host_permissions":["*://*.chatgpt.com/*","*://*.claude.ai/*","*://*.gemini.google.com/*","*://*.chat.deepseek.com/*","*://*.grok.com/*","*://*.perplexity.ai/*","*://*.copilot.microsoft.com/*","*://*.meta.ai/*","*://*.chat.mistral.ai/*","*://*.chat.qwen.ai/*"],"icons":{"128":"icons/icon128.png","16":"icons/icon16.png","48":"icons/icon48.png"},"manifest_version":3,"name":"شورای هوش مصنوعی","permissions":["tabs","storage","sidePanel","scripting","downloads","alarms","windows"],"side_panel":{"default_path":"sidepanel.html"},"version":"0.1.0","web_accessible_resources":[{"matches":["<all_urls>"],"resources":["print.html"]}]}
+{
+  "action": {
+    "default_icon": {
+      "128": "icons/icon128.png",
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    },
+    "default_title": "شورای هوش مصنوعی"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "adapters.js",
+        "content.js"
+      ],
+      "matches": [
+        "*://*.chatgpt.com/*",
+        "*://*.claude.ai/*",
+        "*://*.gemini.google.com/*",
+        "*://*.chat.deepseek.com/*",
+        "*://*.grok.com/*",
+        "*://*.perplexity.ai/*",
+        "*://*.copilot.microsoft.com/*",
+        "*://*.meta.ai/*",
+        "*://*.chat.mistral.ai/*",
+        "*://*.chat.qwen.ai/*"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "default_locale": "fa",
+  "description": "یک موضوع را به چند هوش مصنوعی بدهید؛ جواب‌ها را بین آن‌ها رد و بدل کنید تا نقد کنند و یک هوش مصنوعی جمع‌بندی نهایی را بنویسد. بدون کلید API و بدون سرور — با اکانت‌های لاگین‌کرده خودتان.",
+  "host_permissions": [
+    "*://*.chatgpt.com/*",
+    "*://*.claude.ai/*",
+    "*://*.gemini.google.com/*",
+    "*://*.chat.deepseek.com/*",
+    "*://*.grok.com/*",
+    "*://*.perplexity.ai/*",
+    "*://*.copilot.microsoft.com/*",
+    "*://*.meta.ai/*",
+    "*://*.chat.mistral.ai/*",
+    "*://*.chat.qwen.ai/*"
+  ],
+  "icons": {
+    "128": "icons/icon128.png",
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png"
+  },
+  "manifest_version": 3,
+  "name": "شورای هوش مصنوعی",
+  "permissions": [
+    "tabs",
+    "storage",
+    "sidePanel",
+    "scripting",
+    "downloads",
+    "alarms",
+    "windows"
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "version": "0.2.0",
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "resources": [
+        "print.html"
+      ]
+    }
+  ]
+}

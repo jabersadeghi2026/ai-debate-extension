@@ -21,6 +21,22 @@ ChatGPT ،Claude ،Gemini ،DeepSeek ،Grok ،Perplexity ،Copilot ،Meta AI
 - سناریوی شخصی: ساخت از صفر؛ همه تنظیمات سناریوها قابل مشاهده،
   ویرایش و ذخیره است (خروجی و ورودی JSON هم دارد).
 
+## زبان (فارسی و انگلیسی)
+
+رابط کاربری به دو زبان فارسی و انگلیسی است؛ فارسی پیش‌فرض است و
+چیدمان فارسی راست‌به‌چپ است، انگلیسی چپ‌به‌راست.
+
+- **تغییر زبان رابط کاربری:** از منو (دکمه ☰) — فارسی / English.
+  بلافاصله و بدون بارگذاری دوباره اعمال می‌شود و ذخیره می‌ماند.
+- **زبان مناظره و گزارش:** در «تنظیمات خروجی» — «همان زبان رابط
+  کاربری» (پیش‌فرض)، «فارسی» یا «English». دستورهای سناریو به
+  هوش مصنوعی‌ها و گزارش Word و نمای چاپ به همین زبان ساخته می‌شوند.
+  گزارش فارسی راست‌به‌چپ با فونت B Nazanin و گزارش انگلیسی چپ‌به‌راست
+  با فونت Calibri است.
+- **ویرایش سناریو به هر دو زبان:** در ویرایشگر سناریو، دکمه «زبان
+  متن‌ها» بین متن‌های فارسی و انگلیسی جابه‌جا می‌شود؛ هر دو نسخه
+  در همان سناریو ذخیره می‌شوند.
+
 ## نصب (بدون فروشگاه کروم)
 
 ۱. این ریپو را دانلود کنید (یا `git clone` کنید).
@@ -76,6 +92,8 @@ npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/
 - `content.js` — اجرای دستورها داخل صفحه هر سایت
 - `adapters.js` — نشانه‌های هر سایت (۱۰ آداپتور)
 - `scenarios.js` — سناریوها و ساخت دستورها
+- `i18n.js` — دیکشنری‌های فارسی و انگلیسی (fa/en) و توابع ترجمه؛
+  پنل کناری، صفحه چاپ و سرویس‌ورکر از آن استفاده می‌کنند
 - `sidepanel.*` — پنل کناری (رابط کاربری)
 - `export.js` — ساخت فایل Word و HTML چاپ
 - `print.html` / `print.js` — نمای چاپ
@@ -86,3 +104,23 @@ npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/
 
 ۰٫۱٫۰ — نسخه اول؛ نشانه‌های سایت‌ها بهترین تلاش بر اساس ساختار فعلی
 صفحه‌هاست و نیاز به تست زنده با سایت‌های واقعی دارد.
+
+## English
+
+A Chrome extension for multi-AI debates: give one topic to several
+AIs, pass their answers between them so they challenge each other,
+and let one AI write the final synthesis. No API key, no server — it
+uses your own logged-in accounts on the AI websites, and everything
+stays in your browser.
+
+**Bilingual:** the UI is Persian (default, RTL) and English (LTR).
+Switch from the menu (☰). In Output settings, "Debate and report
+language" chooses the language of the debate prompts, the Word
+report and the print view: same as the UI language (default),
+Persian, or English. A Persian report is RTL with the B Nazanin
+font; an English report is LTR with Calibri.
+
+**Install (without the Chrome Web Store):** download this repo,
+open `chrome://extensions`, turn on Developer mode, click
+"Load unpacked" and select this folder. Then log in on the AI sites
+you want to take part.

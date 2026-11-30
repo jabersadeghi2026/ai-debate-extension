@@ -53,6 +53,12 @@ html, body {
 
 body { padding: 0 12px 24px; }
 
+/* English (LTR) mode uses a Latin-first font stack. */
+html[lang="en"] body {
+  font-family: "Segoe UI", Tahoma, sans-serif;
+  line-height: 1.6;
+}
+
 h1 { font-size: 15px; margin: 0; }
 h2 { font-size: 14px; margin: 0 0 8px; }
 
@@ -258,7 +264,7 @@ button { font-family: inherit; font-size: 13px; cursor: pointer; }
 
 .menu-list { display: flex; flex-direction: column; gap: 6px; }
 .menu-list button {
-  text-align: right;
+  text-align: start;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -266,6 +272,12 @@ button { font-family: inherit; font-size: 13px; cursor: pointer; }
   color: var(--text);
 }
 .menu-list button:hover { background: var(--surface-muted); }
+
+.menu-lang {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
 
 .form-grid {
   display: grid;
@@ -287,7 +299,7 @@ button { font-family: inherit; font-size: 13px; cursor: pointer; }
   border-bottom: 1px solid var(--border);
 }
 .log-list .log-line.error { color: var(--danger); }
-.log-list .log-time { color: var(--muted); margin-left: 6px; }
+.log-list .log-time { color: var(--muted); margin-inline-end: 6px; }
 
 .test-result { margin-top: 8px; font-size: 12px; }
 .test-result .ok-line { color: var(--ok); }

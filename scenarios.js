@@ -12,6 +12,12 @@
  *               labels when the scenario is anonymous)
  *   {transcript} the full debate text, for the synthesiser
  *
+ * Bilingual: the flat fields (name, description, outputFormat,
+ * openingTemplate, respondTemplates, synthesisTemplate) are the Persian
+ * text. The optional `en` sub-object holds the same fields in English.
+ * All builders take a `lang` argument ('fa' default, 'en' for English);
+ * when a record has no English text, the Persian text is used (fallback).
+ *
  * Round model: every debate starts with 1 opening round (independent
  * answers) and then N respond rounds. N defaults per scenario
  * (defaultRespondRounds) and can be overridden per run (1..3) without
@@ -38,7 +44,22 @@ const DEFAULT_SCENARIOS = [
     synthesisTemplate:
       'تو جمع‌بندی‌کننده این بارش افکار هستی.\nموضوع: {question}\n\nمتن کامل گفت‌وگو:\n{transcript}\n\nیک جمع‌بندی نهایی بنویس: ایده‌ها را در چند دسته موضوعی مرتب کن، بهترین ایده‌ها را با دلیل انتخاب کن، و ترکیب‌های قوی ایده‌ها را پیشنهاد بده.',
     traceKind: 'brainstorm',
-    builtin: true
+    builtin: true,
+    en: {
+      name: 'Brainstorming',
+      description: 'Diverse ideas without criticism, then combining and expanding each other’s ideas',
+      outputFormat: 'Ideas grouped into themes, best ideas with reasons, suggested combinations',
+      openingTemplate:
+        'Give as many diverse and creative ideas as you can for this topic; do not criticise and do not hold back. Write each idea on its own line.\nTopic: {question}',
+      respondTemplates: {
+        first:
+          'Read the others’ ideas. Combine your ideas with theirs, create new ideas, and drop the weak ones.\nYour ideas from the previous round:\n{own}\n\nThe others’ ideas:\n{others}',
+        rest:
+          'Read the others’ ideas. Combine your ideas with theirs, create new ideas, and drop the weak ones.\nYour ideas from the previous round:\n{own}\n\nThe others’ ideas:\n{others}'
+      },
+      synthesisTemplate:
+        'You are the synthesiser of this brainstorming session.\nTopic: {question}\n\nFull conversation:\n{transcript}\n\nWrite a final synthesis: group the ideas into a few themes, choose the best ideas with reasons, and suggest strong combinations of ideas.'
+    }
   },
   {
     id: 'critique',
@@ -58,7 +79,22 @@ const DEFAULT_SCENARIOS = [
     synthesisTemplate:
       'تو جمع‌بندی‌کننده این مناظره هستی.\nموضوع: {question}\n\nمتن کامل مناظره:\n{transcript}\n\nیک جمع‌بندی نهایی بنویس شامل: قوی‌ترین استدلال‌ها، موارد توافق، موارد اختلاف باقی‌مانده، و نظر نهایی تو.',
     traceKind: 'critique',
-    builtin: true
+    builtin: true,
+    en: {
+      name: 'Critique',
+      description: 'Classic debate: independent answers, two rounds of critique and defence, synthesis',
+      outputFormat: 'Strongest arguments, points of agreement, remaining disagreements, final opinion',
+      openingTemplate:
+        'Give an independent, well-reasoned answer to this question or topic, and explain your reasons.\nTopic: {question}',
+      respondTemplates: {
+        first:
+          'Critique the others’ answers: point out their weaknesses, mistakes and wrong assumptions, and defend your own answer.\nYour answer:\n{own}\n\nThe others’ answers:\n{others}',
+        rest:
+          'Critique the others’ answers again: reply to the criticism aimed at you, point out the remaining mistakes, and revise your answer.\nYour answer:\n{own}\n\nThe others’ answers:\n{others}'
+      },
+      synthesisTemplate:
+        'You are the synthesiser of this debate.\nTopic: {question}\n\nFull debate:\n{transcript}\n\nWrite a final synthesis covering: the strongest arguments, points of agreement, remaining disagreements, and your final opinion.'
+    }
   },
   {
     id: 'deep',
@@ -78,7 +114,22 @@ const DEFAULT_SCENARIOS = [
     synthesisTemplate:
       'تو جمع‌بندی‌کننده این تحلیل عمیق هستی.\nموضوع: {question}\n\nمتن کامل گفت‌وگو:\n{transcript}\n\nیک گزارش ساخت‌یافته بنویس شامل: خلاصه، یافته‌های کلیدی، فرض‌های به چالش کشیده‌شده، ریسک‌ها و توصیه‌ها.',
     traceKind: 'deep',
-    builtin: true
+    builtin: true,
+    en: {
+      name: 'Deep analysis',
+      description: 'Independent analysis with assumptions and risks, then challenging assumptions and revising',
+      outputFormat: 'Structured report: summary, key findings, challenged assumptions, risks, recommendations',
+      openingTemplate:
+        'Analyse this topic in depth: state the main assumptions, advantages and disadvantages, risks and key points.\nTopic: {question}',
+      respondTemplates: {
+        first:
+          'Challenge the others’ assumptions and find the blind spots in their analysis. Write each challenged assumption on its own line starting with "Assumption:".\nYour analysis:\n{own}\n\nThe others’ analysis:\n{others}',
+        rest:
+          'Given the criticism of your analysis, revise and complete your analysis.\nCriticism:\n{others}\n\nYour analysis:\n{own}'
+      },
+      synthesisTemplate:
+        'You are the synthesiser of this deep analysis.\nTopic: {question}\n\nFull conversation:\n{transcript}\n\nWrite a structured report covering: summary, key findings, challenged assumptions, risks and recommendations.'
+    }
   },
   {
     id: 'factcheck',
@@ -98,11 +149,50 @@ const DEFAULT_SCENARIOS = [
     synthesisTemplate:
       'تو جمع‌بندی‌کننده این راستی‌آزمایی هستی.\nموضوع: {question}\n\nمتن کامل گفت‌وگو:\n{transcript}\n\nیک جمع‌بندی نهایی بنویس شامل: پاسخ درست‌شده به سوال، و جدول ادعاها که در هر خط به این صورت باشد:\nادعا | درست / غلط / نامشخص | منبع',
     traceKind: 'factcheck',
-    builtin: true
+    builtin: true,
+    en: {
+      name: 'Fact-checking',
+      description: 'Answers with claims, verifying the claims, revising answers, claim table',
+      outputFormat: 'Corrected answer to the question + claim table: claim | true / false / unclear | source',
+      openingTemplate:
+        'Answer this question and mark your important claims; write each important claim on its own line.\nTopic: {question}',
+      respondTemplates: {
+        first:
+          'Check the others’ claims and say which are true, which are false and which are unclear. If you have access to search, search. Write the result in this format, one claim per line:\nClaim | True / False / Unclear | Source\n\nYour answer:\n{own}\n\nThe others’ answers:\n{others}',
+        rest:
+          'Given the verification result, revise your answer and remove or correct the false claims.\nVerification result:\n{others}\n\nYour answer:\n{own}'
+      },
+      synthesisTemplate:
+        'You are the synthesiser of this fact-check.\nTopic: {question}\n\nFull conversation:\n{transcript}\n\nWrite a final synthesis covering: the corrected answer to the question, and a claim table with one line per claim in this format:\nClaim | True / False / Unclear | Source'
+    }
   }
 ];
 
 const SCENARIO_LIMITS = { minRespondRounds: 1, maxRespondRounds: 3, minParticipants: 2, maxParticipants: 4 };
+
+/* Blank templates for a user-created custom scenario, in both languages. */
+const BLANK_TEMPLATES = {
+  fa: {
+    openingTemplate: 'به این سوال پاسخ مستقل بده.\nموضوع: {question}',
+    respondTemplates: {
+      first: 'جواب‌های بقیه را نقد کن.\nجواب خودت:\n{own}\n\nجواب بقیه:\n{others}',
+      rest: 'دوباره جواب‌های بقیه را نقد کن.\nجواب خودت:\n{own}\n\nجواب بقیه:\n{others}'
+    },
+    synthesisTemplate: 'تو جمع‌بندی‌کننده هستی.\nموضوع: {question}\n\nمتن کامل گفت‌وگو:\n{transcript}\n\nیک جمع‌بندی نهایی بنویس.'
+  },
+  en: {
+    openingTemplate: 'Give an independent answer to this question.\nTopic: {question}',
+    respondTemplates: {
+      first: 'Critique the others’ answers.\nYour answer:\n{own}\n\nThe others’ answers:\n{others}',
+      rest: 'Critique the others’ answers again.\nYour answer:\n{own}\n\nThe others’ answers:\n{others}'
+    },
+    synthesisTemplate: 'You are the synthesiser.\nTopic: {question}\n\nFull conversation:\n{transcript}\n\nWrite a final synthesis.'
+  }
+};
+
+function getBlankTemplates(lang) {
+  return JSON.parse(JSON.stringify(BLANK_TEMPLATES[lang === 'en' ? 'en' : 'fa']));
+}
 
 function cloneScenarios(list) {
   return JSON.parse(JSON.stringify(list || DEFAULT_SCENARIOS));
@@ -111,6 +201,26 @@ function cloneScenarios(list) {
 function getDefaultScenario(id) {
   const found = DEFAULT_SCENARIOS.find((s) => s.id === id);
   return found ? JSON.parse(JSON.stringify(found)) : null;
+}
+
+/* --- Bilingual field access (fa fields are the flat record; en lives in
+ * the optional `en` sub-object; missing English falls back to Persian). --- */
+
+function scenarioField(s, field, lang) {
+  if (!s) return '';
+  if (lang === 'en' && s.en && s.en[field] !== undefined && s.en[field] !== '') return s.en[field];
+  return s[field] || '';
+}
+
+function scenarioTemplate(s, field, lang) {
+  return scenarioField(s, field, lang);
+}
+
+function scenarioRespond(s, which, lang) {
+  if (lang === 'en' && s && s.en && s.en.respondTemplates && s.en.respondTemplates[which]) {
+    return s.en.respondTemplates[which];
+  }
+  return (s && s.respondTemplates && s.respondTemplates[which]) || '';
 }
 
 function fillTemplate(tpl, data) {
@@ -127,36 +237,44 @@ function faDigit(n) {
   return String(n).replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d]);
 }
 
-function formatOthers(answers, anonymous) {
+function localDigit(n, lang) {
+  return lang === 'en' ? String(n) : faDigit(n);
+}
+
+function formatOthers(answers, anonymous, lang) {
+  const l = lang === 'en' ? 'en' : 'fa';
   return (answers || [])
     .map((a, i) => {
-      const label = anonymous ? 'هوش مصنوعی ' + faDigit(i + 1) : a.name;
+      const label = anonymous
+        ? (l === 'en' ? 'AI ' + (i + 1) : 'هوش مصنوعی ' + faDigit(i + 1))
+        : a.name;
       return '«' + label + '»:\n' + (a.text || '');
     })
     .join('\n\n');
 }
 
-function buildOpeningPrompt(scenario, question) {
-  return fillTemplate(scenario.openingTemplate, { question });
+function buildOpeningPrompt(scenario, question, lang) {
+  return fillTemplate(scenarioTemplate(scenario, 'openingTemplate', lang), { question });
 }
 
-function buildRespondPrompt(scenario, respondIndex, data) {
+function buildRespondPrompt(scenario, respondIndex, data, lang) {
+  const l = lang === 'en' ? 'en' : 'fa';
   const tpl = respondIndex === 0
-    ? scenario.respondTemplates.first
-    : scenario.respondTemplates.rest;
+    ? scenarioRespond(scenario, 'first', l)
+    : scenarioRespond(scenario, 'rest', l);
   return fillTemplate(tpl, {
     question: data.question,
     own: data.own,
-    others: formatOthers(data.others, !!scenario.anonymous)
+    others: formatOthers(data.others, !!scenario.anonymous, l)
   });
 }
 
-function buildSynthesisPrompt(scenario, question, transcript) {
-  return fillTemplate(scenario.synthesisTemplate, { question, transcript });
+function buildSynthesisPrompt(scenario, question, transcript, lang) {
+  return fillTemplate(scenarioTemplate(scenario, 'synthesisTemplate', lang), { question, transcript });
 }
 
 /* Build the full debate transcript (for the synthesiser and for export).
- * transcript format: [دور ۱ — جواب مستقل] «نام»: متن ... */
+ * transcript format: [phase label] «name»: text ... */
 function buildTranscript(debate) {
   const lines = [];
   const phases = debate.phases || [];
@@ -176,21 +294,28 @@ function buildTranscript(debate) {
 }
 
 /* Phase labels for a run, given the scenario and the respond-round count. */
-function buildPhaseList(scenario, respondRounds) {
-  const phases = [{ id: 'opening', kind: 'opening', label: 'دور ۱ — جواب مستقل' }];
+function buildPhaseList(scenario, respondRounds, lang) {
+  const l = lang === 'en' ? 'en' : 'fa';
+  const opening = l === 'en' ? 'Round 1 — Independent answers' : 'دور ۱ — جواب مستقل';
+  const phases = [{ id: 'opening', kind: 'opening', label: opening }];
   const n = Math.max(SCENARIO_LIMITS.minRespondRounds,
     Math.min(SCENARIO_LIMITS.maxRespondRounds, respondRounds || scenario.defaultRespondRounds));
   for (let i = 0; i < n; i++) {
-    phases.push({ id: 'respond' + i, kind: 'respond', respondIndex: i, label: 'دور ' + (i + 2) + ' — پاسخ و نقد' });
+    const label = l === 'en'
+      ? 'Round ' + (i + 2) + ' — Response and critique'
+      : 'دور ' + faDigit(i + 2) + ' — پاسخ و نقد';
+    phases.push({ id: 'respond' + i, kind: 'respond', respondIndex: i, label });
   }
   return phases;
 }
 
 /* --- Trace extraction helpers (used by the Word export) --- */
 
-/* Lines of the form: claim | درست/غلط/نامشخص | source.
- * Header rows (claim literally «ادعا») and lines whose middle field is not
- * a verdict are skipped. */
+/* Lines of the form: claim | verdict | source, in Persian
+ * (ادعا | درست/غلط/نامشخص | منبع) or English
+ * (Claim | True/False/Unclear | Source).
+ * Header rows (claim literally «ادعا» or 'Claim') and lines whose middle
+ * field is not a verdict are skipped. */
 function extractClaimRows(text) {
   const rows = [];
   for (const raw of String(text || '').split('\n')) {
@@ -198,30 +323,32 @@ function extractClaimRows(text) {
     if (!line.includes('|')) continue;
     const parts = line.split('|').map((s) => s.trim()).filter(Boolean);
     if (parts.length < 3) continue;
-    if (parts[0] === 'ادعا') continue;
-    if (!/درست|غلط|نامشخص/.test(parts[1])) continue;
+    if (parts[0] === 'ادعا' || parts[0].toLowerCase() === 'claim') continue;
+    if (!/درست|غلط|نامشخص|true|false|unclear/i.test(parts[1])) continue;
     rows.push({ claim: parts[0], status: parts[1], source: parts.slice(2).join(' | ') });
   }
   return rows;
 }
 
-/* Lines starting with «فرض:» (deep-analysis challenge round). */
+/* Lines starting with «فرض:» (Persian) or 'Assumption:' (English). */
 function extractAssumptionLines(text) {
   const out = [];
   for (const raw of String(text || '').split('\n')) {
     const line = raw.trim();
-    if (line.startsWith('فرض:') || line.startsWith('فرض :')) out.push(line);
+    if (line.startsWith('فرض:') || line.startsWith('فرض :') ||
+        /^assumption\s*:/i.test(line)) out.push(line);
   }
   return out;
 }
 
+/* Returns an error KEY (see i18n.js 'err.scenario.*') or null when valid. */
 function validateScenario(s) {
-  if (!s || typeof s !== 'object') return 'سناریو معتبر نیست';
-  if (!s.id || !s.name) return 'نام و شناسه سناریو لازم است';
-  if (!s.openingTemplate) return 'متن دستور دور اول لازم است';
-  if (!s.respondTemplates || !s.respondTemplates.first || !s.respondTemplates.rest) return 'متن دستور دورهای پاسخ لازم است';
-  if (!s.synthesisTemplate) return 'متن دستور جمع‌بندی لازم است';
-  if (!(s.defaultRespondRounds >= 1 && s.defaultRespondRounds <= 3)) return 'تعداد دورها باید بین ۱ تا ۳ باشد';
+  if (!s || typeof s !== 'object') return 'err.scenario.invalid';
+  if (!s.id || !s.name) return 'err.scenario.name';
+  if (!s.openingTemplate) return 'err.scenario.opening';
+  if (!s.respondTemplates || !s.respondTemplates.first || !s.respondTemplates.rest) return 'err.scenario.respond';
+  if (!s.synthesisTemplate) return 'err.scenario.synthesis';
+  if (!(s.defaultRespondRounds >= 1 && s.defaultRespondRounds <= 3)) return 'err.scenario.rounds';
   return null;
 }
 
@@ -229,8 +356,13 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     DEFAULT_SCENARIOS,
     SCENARIO_LIMITS,
+    BLANK_TEMPLATES,
+    getBlankTemplates,
     cloneScenarios,
     getDefaultScenario,
+    scenarioField,
+    scenarioTemplate,
+    scenarioRespond,
     fillTemplate,
     formatOthers,
     buildOpeningPrompt,

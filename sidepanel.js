@@ -2,43 +2,79 @@
  * Talks to background.js via chrome.runtime.sendMessage; receives live
  * state broadcasts ({ type: 'council:state' }). Keeps a long-lived Port
  * open so the service worker stays alive while the panel is open.
+ *
+ * Bilingual: every user-visible string goes through I18N.t(uiLang, ...).
+ * The UI language (settings.uiLang, default 'fa') is switched from the
+ * menu and re-renders immediately; document lang/dir follow it.
+ * The debate/report language (settings.reportLang: 'ui' | 'fa' | 'en')
+ * is chosen in the output settings and is sent with council:start as
+ * debateLang and with the Word export as reportLang.
  */
 (function () {
   'use strict';
 
   const $ = (id) => document.getElementById(id);
   const ADAPTER_FIELDS = [
-    { key: 'input', label: 'کادر پیام' },
-    { key: 'sendButton', label: 'دکمه ارسال' },
-    { key: 'stopButton', label: 'دکمه توقف' },
-    { key: 'answerItem', label: 'پیام‌های جواب' },
-    { key: 'answerContainer', label: 'ظرف گفت‌وگو' },
-    { key: 'loginOut', label: 'نشانه خروج از حساب' },
-    { key: 'loginText', label: 'متن‌های دکمه ورود' },
-    { key: 'errorTexts', label: 'متن‌های خطا' }
+    { key: 'input' },
+    { key: 'sendButton' },
+    { key: 'stopButton' },
+    { key: 'answerItem' },
+    { key: 'answerContainer' },
+    { key: 'loginOut' },
+    { key: 'loginText' },
+    { key: 'errorTexts' }
   ];
+  const STATUS_KEYS = {
+    waiting: 'status.waiting', typing: 'status.typing', done: 'status.done',
+    error: 'status.error', skipped: 'status.skipped', dropped: 'status.dropped'
+  };
 
+  let uiLang = 'fa';
   let state = null;
-  let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000 };
+  let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui' };
   let scenarios = [];
   let adapters = [];
   let overrides = {};
   let selectedAIs = ['chatgpt', 'claude', 'gemini'];
   let adapterAdvanced = false;
+  let scEditLang = 'fa';
   let port = null;
+
+  function t(key, vars) {
+    return I18N.t(uiLang, key, vars);
+  }
+
+  function fmtN(n) {
+    return I18N.fmtNum(n, uiLang);
+  }
+
+  /* Translate a background/content error (key, {errorKey}, or a stored
+   * Persian string) into the current UI language. */
+  function errMsg(e) {
+    if (!e) return t('main.startFailed');
+    return I18N.errText(e, uiLang);
+  }
+
+  function errMsgRes(res, fallbackKey) {
+    if (!res) return t(fallbackKey || 'main.startFailed');
+    if (res.ok) return '';
+    return I18N.errText({ error: res.error, errorParams: res.errorParams }, uiLang)
+      || t(fallbackKey || 'main.startFailed');
+  }
+
+  /* The debate/report language: explicit choice, or the UI language. */
+  function resolveDebateLang() {
+    return (settings.reportLang === 'fa' || settings.reportLang === 'en') ? settings.reportLang : uiLang;
+  }
 
   function send(msg) {
     return new Promise((resolve) => {
       try {
-        chrome.runtime.sendMessage(msg, (res) => resolve(res || { ok: false, error: 'پاسخی نرسید' }));
+        chrome.runtime.sendMessage(msg, (res) => resolve(res || { ok: false, error: 'err.no-response' }));
       } catch (e) {
-        resolve({ ok: false, error: String(e && e.message || e) });
+        resolve({ ok: false, error: 'err.no-response' });
       }
     });
-  }
-
-  function faNum(n) {
-    try { return Number(n).toLocaleString('fa-IR'); } catch (e) { return String(n); }
   }
 
   function adapterName(id) {
@@ -50,8 +86,54 @@
     return scenarios.find((s) => s.id === id) || scenarios[0] || null;
   }
 
-  function statusFa(status) {
-    return { waiting: 'در انتظار', typing: 'در حال نوشتن', done: 'تمام شد', error: 'خطا', skipped: 'رد شد', dropped: 'کنار گذاشته شد' }[status] || status || '';
+  function scenarioName(s) {
+    return s ? scenarioField(s, 'name', uiLang) : '';
+  }
+
+  function statusText(status) {
+    const key = STATUS_KEYS[status];
+    return key ? t(key) : (status || t('main.readyUnknown'));
+  }
+
+  /* ---------- language ---------- */
+
+  function applyStaticTexts() {
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      el.textContent = t(el.getAttribute('data-i18n'));
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder')));
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+      el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
+    });
+  }
+
+  function applyLang() {
+    I18N.applyDocLang(uiLang);
+    document.title = t('app.name');
+    applyStaticTexts();
+    $('aboutHeading').textContent = t('about.heading', { name: t('app.name'), version: uiLang === 'fa' ? '۰٫۱٫۰' : '0.1.0' });
+    $('aboutText').textContent = t('app.tagline');
+    $('aboutNote').textContent = t('app.aboutNote');
+    $('langFaBtn').disabled = uiLang === 'fa';
+    $('langEnBtn').disabled = uiLang === 'en';
+    $('scenarioLangBtn').textContent = scEditLang === 'fa' ? 'فارسی' : 'English';
+    $('adapterModeBtn').textContent = t(adapterAdvanced ? 'adapter.simple' : 'adapter.advanced');
+    renderAIPicker();
+    renderScenarioSelect();
+    renderSynthSelect();
+    renderScenarioEditSelect();
+    renderAdapterSelect();
+    fillOutputForm();
+    renderAll();
+  }
+
+  async function setUiLang(lang) {
+    uiLang = lang === 'en' ? 'en' : 'fa';
+    settings.uiLang = uiLang;
+    applyLang();
+    await send({ type: 'council:saveSettings', settings: { uiLang } });
   }
 
   /* ---------- rendering ---------- */
@@ -79,7 +161,7 @@
       label.appendChild(document.createTextNode(a.name));
       box.appendChild(label);
     }
-    $('aiCounter').textContent = faNum(selectedAIs.length) + ' انتخاب شده';
+    $('aiCounter').textContent = t('main.aiSelected', { n: fmtN(selectedAIs.length) });
   }
 
   function renderScenarioSelect() {
@@ -88,7 +170,7 @@
     for (const s of scenarios) {
       const opt = document.createElement('option');
       opt.value = s.id;
-      opt.textContent = s.name;
+      opt.textContent = scenarioName(s);
       sel.appendChild(opt);
     }
     if (state && state.scenarioId) sel.value = state.scenarioId;
@@ -97,7 +179,9 @@
 
   function updateScenarioDesc() {
     const s = scenarioById($('scenarioSelect').value);
-    $('scenarioDesc').textContent = s ? (s.description + ' — دورهای پاسخ پیش‌فرض: ' + faNum(s.defaultRespondRounds)) : '';
+    $('scenarioDesc').textContent = s
+      ? (scenarioField(s, 'description', uiLang) + t('main.scenarioDescSuffix', { n: fmtN(s.defaultRespondRounds) }))
+      : '';
   }
 
   function renderSynthSelect() {
@@ -105,7 +189,7 @@
     sel.innerHTML = '';
     const auto = document.createElement('option');
     auto.value = 'auto';
-    auto.textContent = 'خودکار (رأی‌گیری بین شرکت‌کننده‌ها)';
+    auto.textContent = t('main.synthAuto');
     sel.appendChild(auto);
     for (const a of adapters) {
       const opt = document.createElement('option');
@@ -134,7 +218,9 @@
       name.textContent = adapterName(aiId);
       const detail = document.createElement('span');
       detail.className = 'check-detail';
-      detail.textContent = r.ok ? 'آماده است' : ('آماده نیست: ' + (r.error || 'نامشخص'));
+      detail.textContent = r.ok
+        ? t('main.readyOk')
+        : t('main.readyNotOk', { error: I18N.errText({ error: r.error, errorParams: r.errorParams }, uiLang) || t('main.readyUnknown') });
       li.appendChild(dot);
       li.appendChild(name);
       li.appendChild(detail);
@@ -166,7 +252,7 @@
       const badge = document.createElement('span');
       const st = state.aiStatus[aiId] || 'waiting';
       badge.className = 'status-badge ' + (st === 'typing' ? 'typing' : st === 'done' ? 'done' : st === 'error' ? 'error' : '');
-      badge.textContent = statusFa(st);
+      badge.textContent = statusText(st);
       head.appendChild(name);
       head.appendChild(badge);
       card.appendChild(head);
@@ -176,23 +262,23 @@
       const a = phaseAnswers[aiId];
       const chars = state.aiChars && state.aiChars[aiId];
       if (a && a.text) snippet.textContent = a.text.slice(0, 220);
-      else if (chars) snippet.textContent = 'در حال نوشتن… (' + faNum(chars) + ' نویسه)';
-      else if (a && a.error) snippet.textContent = 'خطا: ' + a.error;
-      else snippet.textContent = '—';
+      else if (chars) snippet.textContent = t('main.typingChars', { chars: fmtN(chars) });
+      else if (a && a.error) snippet.textContent = t('main.errorPrefix', { error: I18N.errText(a, uiLang) });
+      else snippet.textContent = t('main.noSnippet');
       card.appendChild(snippet);
       if (running) {
         const btns = document.createElement('div');
         btns.className = 'mini-btns';
-        const mkBtn = (label, fn) => {
+        const mkBtn = (labelKey, fn) => {
           const b = document.createElement('button');
           b.type = 'button';
-          b.textContent = label;
+          b.textContent = t(labelKey);
           b.addEventListener('click', fn);
           btns.appendChild(b);
         };
-        mkBtn('دوباره تلاش کن', () => send({ type: 'council:retry', aiId }));
-        mkBtn('رد شو', () => send({ type: 'council:skip', aiId }));
-        mkBtn('اجباری تمام‌شده اعلام کن', () => send({ type: 'council:forceDone', aiId }));
+        mkBtn('main.retry', () => send({ type: 'council:retry', aiId }));
+        mkBtn('main.skip', () => send({ type: 'council:skip', aiId }));
+        mkBtn('main.forceDone', () => send({ type: 'council:forceDone', aiId }));
         card.appendChild(btns);
       }
       list.appendChild(card);
@@ -206,7 +292,7 @@
     if (!state || state.status !== 'done') {
       if (state && state.status === 'error' && synth && synth.error) {
         sec.hidden = false;
-        $('synthMeta').textContent = 'جمع‌بندی ناموفق: ' + synth.error;
+        $('synthMeta').textContent = t('main.synthFailed', { error: I18N.errText(synth, uiLang) });
         $('synthText').textContent = '';
         $('retrySynthBtn').hidden = false;
         return;
@@ -216,11 +302,14 @@
     }
     sec.hidden = false;
     if (synth && synth.text) {
-      $('synthMeta').textContent = 'نوشته شده توسط ' + adapterName(synth.by) + ' (' + (synth.mode === 'auto' ? 'خودکار' : 'دستی') + ')';
+      $('synthMeta').textContent = t('main.synthBy', {
+        name: adapterName(synth.by),
+        mode: t(synth.mode === 'auto' ? 'main.synthModeAuto' : 'main.synthModeManual')
+      });
       $('synthText').textContent = synth.text;
       $('retrySynthBtn').hidden = true;
     } else {
-      $('synthMeta').textContent = 'جمع‌بندی نوشته نشد' + (synth && synth.error ? ': ' + synth.error : '');
+      $('synthMeta').textContent = t('main.synthMissing') + (synth && synth.error ? ': ' + I18N.errText(synth, uiLang) : '');
       $('synthText').textContent = '';
       $('retrySynthBtn').hidden = false;
     }
@@ -252,7 +341,7 @@
     renderLog();
     const busy = state && (state.status === 'running' || state.status === 'checking');
     $('startBtn').disabled = !!busy;
-    $('startBtn').textContent = state && state.status === 'checking' ? 'در حال بررسی…' : state && state.status === 'running' ? 'مناظره در حال اجراست…' : 'شروع بررسی آماده‌بودن';
+    $('startBtn').textContent = state && state.status === 'checking' ? t('main.checking') : state && state.status === 'running' ? t('main.running') : t('main.startCheck');
   }
 
   /* ---------- downloads ---------- */
@@ -267,26 +356,28 @@
   async function downloadDocx() {
     if (!state) return;
     if (!window.docxLib) {
-      alert('کتابخانه Word بارگذاری نشده است؛ صفحه را ببندید و دوباره باز کنید.');
+      alert(t('main.docxLibMissing'));
       return;
     }
     const scenario = scenarioById(state.scenarioId) || { name: state.scenarioId, traceKind: 'critique' };
     const debate = Object.assign({}, state, {
       participantNames: Object.fromEntries(state.participantIds.map((id) => [id, adapterName(id)])),
-      scenarioName: scenario.name
+      scenarioName: scenarioName(scenario)
     });
     try {
-      const blob = await window.CouncilExport.buildDebateDocx(debate, { docxLib: window.docxLib, settings, scenario });
+      const blob = await window.CouncilExport.buildDebateDocx(debate, {
+        docxLib: window.docxLib, settings, scenario, reportLang: resolveDebateLang()
+      });
       const stamp = new Date().toISOString().slice(0, 10);
       downloadBlob(blob, 'gozaresh-monazere-' + stamp + '.docx');
     } catch (e) {
-      alert('ساخت فایل Word ناموفق بود: ' + (e && e.message));
+      alert(t('main.docxFailed', { error: (e && e.message) || '' }));
     }
   }
 
   function downloadLog() {
     if (!state) return;
-    const lines = ['گزارش مناظره — شورای هوش مصنوعی', 'سوال: ' + (state.question || ''), ''];
+    const lines = [t('main.logTitle'), t('main.logQuestion', { question: state.question || '' }), ''];
     for (const entry of state.log || []) {
       lines.push('[' + (entry.time || '') + '] ' + (entry.aiId ? adapterName(entry.aiId) + ' — ' : '') + entry.message);
     }
@@ -317,46 +408,66 @@
 
   /* ---------- scenario editor ---------- */
 
+  /* The editor shows one language at a time (scEditLang); the other
+   * language's texts are kept in the record's `en` sub-object. */
   function fillScenarioForm(s) {
-    $('scName').value = s.name || '';
-    $('scDesc').value = s.description || '';
+    if (!s) return;
+    $('scName').value = scenarioField(s, 'name', scEditLang);
+    $('scDesc').value = scenarioField(s, 'description', scEditLang);
     $('scRounds').value = s.defaultRespondRounds || 1;
     $('scAnonymous').checked = !!s.anonymous;
-    $('scOutput').value = s.outputFormat || '';
-    $('scOpening').value = s.openingTemplate || '';
-    $('scRespondFirst').value = (s.respondTemplates && s.respondTemplates.first) || '';
-    $('scRespondRest').value = (s.respondTemplates && s.respondTemplates.rest) || '';
-    $('scSynthesis').value = s.synthesisTemplate || '';
+    $('scOutput').value = scenarioField(s, 'outputFormat', scEditLang);
+    $('scOpening').value = scenarioTemplate(s, 'openingTemplate', scEditLang);
+    $('scRespondFirst').value = scenarioRespond(s, 'first', scEditLang);
+    $('scRespondRest').value = scenarioRespond(s, 'rest', scEditLang);
+    $('scSynthesis').value = scenarioTemplate(s, 'synthesisTemplate', scEditLang);
   }
 
   function readScenarioForm(id) {
-    return {
+    const prev = scenarioById(id) || {};
+    const rec = {
       id,
-      name: $('scName').value.trim(),
-      description: $('scDesc').value.trim(),
       defaultRespondRounds: Math.max(1, Math.min(3, parseInt($('scRounds').value, 10) || 1)),
       anonymous: $('scAnonymous').checked,
+      traceKind: prev.traceKind || 'critique',
+      builtin: !!prev.builtin
+    };
+    const fields = {
+      name: $('scName').value.trim(),
+      description: $('scDesc').value.trim(),
       outputFormat: $('scOutput').value.trim(),
       openingTemplate: $('scOpening').value,
       respondTemplates: { first: $('scRespondFirst').value, rest: $('scRespondRest').value },
-      synthesisTemplate: $('scSynthesis').value,
-      traceKind: (scenarioById(id) && scenarioById(id).traceKind) || 'critique',
-      builtin: !!(scenarioById(id) && scenarioById(id).builtin)
+      synthesisTemplate: $('scSynthesis').value
     };
+    if (scEditLang === 'en') {
+      rec.name = prev.name || '';
+      rec.description = prev.description || '';
+      rec.outputFormat = prev.outputFormat || '';
+      rec.openingTemplate = prev.openingTemplate || '';
+      rec.respondTemplates = prev.respondTemplates || { first: '', rest: '' };
+      rec.synthesisTemplate = prev.synthesisTemplate || '';
+      rec.en = Object.assign({}, prev.en, fields);
+    } else {
+      Object.assign(rec, fields);
+      if (prev.en) rec.en = prev.en;
+    }
+    return rec;
   }
 
   function renderScenarioEditSelect() {
     const sel = $('scenarioEditSelect');
+    const prev = sel.value;
     sel.innerHTML = '';
     for (const s of scenarios) {
       const opt = document.createElement('option');
       opt.value = s.id;
-      opt.textContent = s.name + (s.builtin ? '' : ' (شخصی)');
+      opt.textContent = scenarioName(s) + (s.builtin ? '' : t('main.customSuffix'));
       sel.appendChild(opt);
     }
     if (scenarios.length) {
-      sel.value = scenarios[0].id;
-      fillScenarioForm(scenarios[0]);
+      sel.value = scenarios.some((s) => s.id === prev) ? prev : scenarios[0].id;
+      fillScenarioForm(scenarioById(sel.value));
     }
   }
 
@@ -364,6 +475,7 @@
 
   function renderAdapterSelect() {
     const sel = $('adapterSelect');
+    const prev = sel.value;
     sel.innerHTML = '';
     for (const a of adapters) {
       const opt = document.createElement('option');
@@ -371,7 +483,10 @@
       opt.textContent = a.name;
       sel.appendChild(opt);
     }
-    if (adapters.length) renderAdapterFields(adapters[0].id);
+    if (adapters.length) {
+      sel.value = adapters.some((a) => a.id === prev) ? prev : adapters[0].id;
+      renderAdapterFields(sel.value);
+    }
   }
 
   function effectiveAdapter(id) {
@@ -394,7 +509,7 @@
       const wrap = document.createElement('div');
       wrap.className = 'selector-field';
       const label = document.createElement('label');
-      label.textContent = f.label;
+      label.textContent = t('adapter.field.' + f.key);
       wrap.appendChild(label);
       if (adapterAdvanced) {
         const ta = document.createElement('textarea');
@@ -404,7 +519,7 @@
       } else {
         const p = document.createElement('p');
         p.className = 'muted small';
-        p.textContent = (a[f.key] || []).length + ' نشانه';
+        p.textContent = t('adapter.selectorsCount', { n: fmtN((a[f.key] || []).length) });
         wrap.appendChild(p);
       }
       box.appendChild(wrap);
@@ -415,18 +530,26 @@
   /* ---------- wiring ---------- */
 
   $('menuBtn').addEventListener('click', () => openModal('menuModal'));
+  $('langFaBtn').addEventListener('click', async () => {
+    closeModal('menuModal');
+    await setUiLang('fa');
+  });
+  $('langEnBtn').addEventListener('click', async () => {
+    closeModal('menuModal');
+    await setUiLang('en');
+  });
   $('scenarioSelect').addEventListener('change', updateScenarioDesc);
 
   $('startBtn').addEventListener('click', async () => {
     $('formError').hidden = true;
     const question = $('questionInput').value.trim();
     if (!question) {
-      $('formError').textContent = 'سوال را بنویسید.';
+      $('formError').textContent = t('main.noQuestion');
       $('formError').hidden = false;
       return;
     }
     if (selectedAIs.length < 2) {
-      $('formError').textContent = 'حداقل ۲ هوش مصنوعی انتخاب کنید.';
+      $('formError').textContent = t('main.minAIs');
       $('formError').hidden = false;
       return;
     }
@@ -439,11 +562,12 @@
         participantIds: selectedAIs.slice(),
         synthesizer: $('synthSelect').value,
         roundsOverride: roundsVal >= 1 && roundsVal <= 3 ? roundsVal : null,
+        debateLang: resolveDebateLang(),
         screen: { w: window.screen.availWidth, h: window.screen.availHeight }
       }
     });
     if (!res || !res.ok) {
-      $('formError').textContent = (res && res.error) || 'شروع ناموفق بود.';
+      $('formError').textContent = errMsgRes(res, 'main.startFailed');
       $('formError').hidden = false;
       return;
     }
@@ -453,16 +577,16 @@
 
   $('beginBtn').addEventListener('click', async () => {
     const res = await send({ type: 'council:begin', readyOnly: false });
-    if (res && !res.ok) alert(res.error || 'شروع مناظره ناموفق بود.');
+    if (res && !res.ok) alert(errMsgRes(res, 'main.beginFailed'));
   });
   $('beginReadyBtn').addEventListener('click', async () => {
     const res = await send({ type: 'council:begin', readyOnly: true });
-    if (res && !res.ok) alert(res.error || 'شروع مناظره ناموفق بود.');
+    if (res && !res.ok) alert(errMsgRes(res, 'main.beginFailed'));
   });
   $('recheckBtn').addEventListener('click', async () => {
     const res = await send({ type: 'council:recheck' });
     if (res && res.ok) { state.readiness = res.readiness; renderAll(); }
-    else if (res) alert(res.error || 'بررسی دوباره ناموفق بود.');
+    else if (res) alert(errMsgRes(res, 'main.recheckFailed'));
   });
   $('stopBtn').addEventListener('click', () => send({ type: 'council:stop' }));
   $('downloadDocxBtn').addEventListener('click', downloadDocx);
@@ -474,20 +598,39 @@
   $('closeWindowsBtn').addEventListener('click', () => send({ type: 'council:closeWindows' }));
   $('retrySynthBtn').addEventListener('click', async () => {
     const res = await send({ type: 'council:retrySynthesis' });
-    if (res && !res.ok) alert(res.error || 'تلاش دوباره ناموفق بود.');
+    if (res && !res.ok) alert(errMsgRes(res, 'main.retryFailed'));
   });
 
   // Scenario editor wiring.
   $('scenarioEditSelect').addEventListener('change', () => {
     fillScenarioForm(scenarioById($('scenarioEditSelect').value));
   });
+  $('scenarioLangBtn').addEventListener('click', () => {
+    // Keep the edits made in the current language before switching.
+    const id = $('scenarioEditSelect').value;
+    const rec = readScenarioForm(id);
+    const idx = scenarios.findIndex((x) => x.id === id);
+    if (idx >= 0) scenarios[idx] = rec;
+    scEditLang = scEditLang === 'fa' ? 'en' : 'fa';
+    $('scenarioLangBtn').textContent = scEditLang === 'fa' ? 'فارسی' : 'English';
+    fillScenarioForm(scenarios[idx]);
+  });
   $('scenarioNewBtn').addEventListener('click', () => {
     const id = 'custom-' + Date.now().toString(36);
+    const blankFa = getBlankTemplates('fa');
+    const blankEn = getBlankTemplates('en');
     const blank = {
       id, name: 'سناریوی شخصی', description: '', defaultRespondRounds: 1,
-      anonymous: false, outputFormat: '', openingTemplate: 'به این سوال پاسخ مستقل بده.\nموضوع: {question}',
-      respondTemplates: { first: 'جواب‌های بقیه را نقد کن.\nجواب خودت:\n{own}\n\nجواب بقیه:\n{others}', rest: 'دوباره جواب‌های بقیه را نقد کن.\nجواب خودت:\n{own}\n\nجواب بقیه:\n{others}' },
-      synthesisTemplate: 'تو جمع‌بندی‌کننده هستی.\nموضوع: {question}\n\nمتن کامل گفت‌وگو:\n{transcript}\n\nیک جمع‌بندی نهایی بنویس.',
+      anonymous: false, outputFormat: '',
+      openingTemplate: blankFa.openingTemplate,
+      respondTemplates: blankFa.respondTemplates,
+      synthesisTemplate: blankFa.synthesisTemplate,
+      en: {
+        name: 'Custom scenario', description: '', outputFormat: '',
+        openingTemplate: blankEn.openingTemplate,
+        respondTemplates: blankEn.respondTemplates,
+        synthesisTemplate: blankEn.synthesisTemplate
+      },
       traceKind: 'critique', builtin: false
     };
     scenarios.push(blank);
@@ -500,7 +643,8 @@
     if (!src) return;
     const copy = JSON.parse(JSON.stringify(src));
     copy.id = 'custom-' + Date.now().toString(36);
-    copy.name = src.name + ' (کپی)';
+    copy.name = scenarioField(src, 'name', 'fa') + ' (کپی)';
+    copy.en = Object.assign({}, src.en, { name: scenarioField(src, 'name', 'en') + ' (copy)' });
     copy.builtin = false;
     scenarios.push(copy);
     renderScenarioEditSelect();
@@ -512,7 +656,7 @@
     const s = scenarioById(id);
     if (!s) return;
     if (s.builtin) {
-      $('scenarioMsg').textContent = 'سناریوی پیش‌فرض را نمی‌توان حذف کرد؛ با «بازگشت به پیش‌فرض» برمی‌گردد.';
+      $('scenarioMsg').textContent = t('scenario.deleteBuiltin');
       $('scenarioMsg').hidden = false;
       return;
     }
@@ -526,7 +670,7 @@
     const idx = scenarios.findIndex((x) => x.id === id);
     if (idx >= 0) scenarios[idx] = rec;
     const res = await send({ type: 'council:saveScenarios', scenarios });
-    $('scenarioMsg').textContent = res && res.ok ? 'ذخیره شد.' : ('خطا: ' + ((res && res.error) || 'نامشخص'));
+    $('scenarioMsg').textContent = res && res.ok ? t('scenario.saved') : t('scenario.errorPrefix', { error: errMsgRes(res) });
     $('scenarioMsg').hidden = false;
     if (res && res.ok) renderScenarioSelect();
   });
@@ -536,7 +680,7 @@
       scenarios = res.scenarios;
       renderScenarioEditSelect();
       renderScenarioSelect();
-      $('scenarioMsg').textContent = 'به پیش‌فرض برگشت.';
+      $('scenarioMsg').textContent = t('scenario.resetDone');
       $('scenarioMsg').hidden = false;
     }
   });
@@ -550,18 +694,18 @@
     if (!file) return;
     try {
       const list = JSON.parse(await file.text());
-      if (!Array.isArray(list)) throw new Error('فایل معتبر نیست');
+      if (!Array.isArray(list)) throw new Error(t('scenario.invalidFile'));
       const res = await send({ type: 'council:saveScenarios', scenarios: list });
       if (res && res.ok) {
         scenarios = list;
         renderScenarioEditSelect();
         renderScenarioSelect();
-        $('scenarioMsg').textContent = 'وارد شد.';
+        $('scenarioMsg').textContent = t('scenario.imported');
       } else {
-        $('scenarioMsg').textContent = 'خطا: ' + ((res && res.error) || 'نامشخص');
+        $('scenarioMsg').textContent = t('scenario.errorPrefix', { error: errMsgRes(res) });
       }
     } catch (err) {
-      $('scenarioMsg').textContent = 'خطا در خواندن فایل: ' + (err && err.message);
+      $('scenarioMsg').textContent = t('scenario.readError', { error: (err && err.message) || '' });
     }
     $('scenarioMsg').hidden = false;
     e.target.value = '';
@@ -571,7 +715,7 @@
   $('adapterSelect').addEventListener('change', () => renderAdapterFields($('adapterSelect').value));
   $('adapterModeBtn').addEventListener('click', () => {
     adapterAdvanced = !adapterAdvanced;
-    $('adapterModeBtn').textContent = adapterAdvanced ? 'حالت ساده' : 'حالت پیشرفته';
+    $('adapterModeBtn').textContent = t(adapterAdvanced ? 'adapter.simple' : 'adapter.advanced');
     renderAdapterFields($('adapterSelect').value);
   });
   $('adapterTestBtn').addEventListener('click', async () => {
@@ -580,7 +724,11 @@
     const box = $('adapterTestResult');
     box.hidden = false;
     if (!res || !res.ok) {
-      box.innerHTML = '<p class="bad-line">تست ناموفق: ' + ((res && res.error) || 'نامشخص') + '</p>';
+      box.innerHTML = '';
+      const p = document.createElement('p');
+      p.className = 'bad-line';
+      p.textContent = t('adapter.testFailed', { error: errMsgRes(res) });
+      box.appendChild(p);
       return;
     }
     box.innerHTML = '';
@@ -588,14 +736,16 @@
       const r = (res.fields && res.fields[f.key]) || {};
       const p = document.createElement('p');
       p.className = r.matched ? 'ok-line' : 'bad-line';
-      p.textContent = f.label + ': ' + (r.matched ? ('پیدا شد — ' + r.matched + ' (' + r.count + ')') : 'پیدا نشد');
+      p.textContent = t('adapter.field.' + f.key) + ': ' + (r.matched
+        ? t('adapter.found', { selector: r.matched, count: fmtN(r.count) })
+        : t('adapter.notFound'));
       box.appendChild(p);
     }
     const fb = res.fields && res.fields.inputFallback;
     if (fb) {
       const p = document.createElement('p');
       p.className = fb.matched ? 'ok-line' : 'bad-line';
-      p.textContent = 'جایگزین عمومی کادر پیام: ' + (fb.matched ? 'پیدا شد' : 'پیدا نشد');
+      p.textContent = t('adapter.fallbackLabel', { result: fb.matched ? t('adapter.foundShort') : t('adapter.notFound') });
       box.appendChild(p);
     }
   });
@@ -603,12 +753,12 @@
     await send({ type: 'council:resetAdapterOverrides' });
     overrides = {};
     renderAdapterFields($('adapterSelect').value);
-    $('adapterMsg').textContent = 'نشانه‌ها به پیش‌فرض برگشت.';
+    $('adapterMsg').textContent = t('adapter.resetDone');
     $('adapterMsg').hidden = false;
   });
   $('adapterSaveBtn').addEventListener('click', async () => {
     if (!adapterAdvanced) {
-      $('adapterMsg').textContent = 'در حالت ساده چیزی برای ذخیره نیست؛ برای ویرایش به حالت پیشرفته بروید.';
+      $('adapterMsg').textContent = t('adapter.nothingToSave');
       $('adapterMsg').hidden = false;
       return;
     }
@@ -619,7 +769,7 @@
     });
     overrides[aiId] = rec;
     const res = await send({ type: 'council:saveAdapterOverrides', overrides });
-    $('adapterMsg').textContent = res && res.ok ? 'ذخیره شد. تغییرها از مناظره بعدی اعمال می‌شود.' : ('خطا: ' + ((res && res.error) || 'نامشخص'));
+    $('adapterMsg').textContent = res && res.ok ? t('adapter.saved') : t('scenario.errorPrefix', { error: errMsgRes(res) });
     $('adapterMsg').hidden = false;
   });
 
@@ -628,12 +778,13 @@
     const next = {
       font: $('outFont').value.trim() || 'B Nazanin',
       defaultSynthesizer: $('outDefaultSynth').value,
-      chunkChars: Math.max(1000, Math.min(8000, parseInt($('outChunk').value, 10) || 3000))
+      chunkChars: Math.max(1000, Math.min(8000, parseInt($('outChunk').value, 10) || 3000)),
+      reportLang: $('outReportLang').value
     };
     const res = await send({ type: 'council:saveSettings', settings: next });
     if (res && res.ok) {
       settings = res.settings;
-      $('outputMsg').textContent = 'ذخیره شد.';
+      $('outputMsg').textContent = t('output.saved');
       $('outputMsg').hidden = false;
     }
   });
@@ -652,6 +803,15 @@
       sel.appendChild(opt);
     }
     sel.value = settings.defaultSynthesizer || 'chatgpt';
+    const rl = $('outReportLang');
+    rl.innerHTML = '';
+    for (const [value, key] of [['ui', 'output.debateLangUi'], ['fa', 'output.debateLangFa'], ['en', 'output.debateLangEn']]) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = t(key);
+      rl.appendChild(opt);
+    }
+    rl.value = settings.reportLang || 'ui';
   }
 
   async function init() {
@@ -675,18 +835,13 @@
       adapters = AI_ADAPTERS;
     }
 
-    renderAIPicker();
-    renderScenarioSelect();
-    renderSynthSelect();
-    renderScenarioEditSelect();
-    renderAdapterSelect();
-    fillOutputForm();
+    uiLang = settings.uiLang === 'en' ? 'en' : 'fa';
+    scEditLang = uiLang;
     if (state) {
       if (state.question) $('questionInput').value = state.question;
       if (state.participantIds && state.participantIds.length) selectedAIs = state.participantIds.slice();
-      renderAIPicker();
-      renderAll();
     }
+    applyLang();
   }
 
   chrome.runtime.onMessage.addListener((msg) => {

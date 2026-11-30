@@ -6,22 +6,29 @@
  * Node-safe: buildDebateDocx(debate, opts) takes the docx library as
  * opts.docxLib, so the same code is tested in Node with require('docx').
  * Scenario trace extractors come from scenarios.js (global in the browser,
- * require() in Node).
+ * require() in Node). UI/report strings come from i18n.js the same way.
  *
- * Persian RTL rules: every paragraph is bidirectional (RTL); Latin terms,
- * numbers and URLs are wrapped in Unicode bidi isolates (LRI U+2066 ...
- * PDI U+2069) as separate LTR runs; tables use visuallyRightToLeft.
- * Font defaults to B Nazanin (changeable in settings).
+ * Bilingual reports: opts.reportLang is 'fa' (default) or 'en'.
+ *  - Persian report: RTL paragraphs/tables, B Nazanin font (changeable in
+ *    settings), Latin terms wrapped in Unicode bidi isolates
+ *    (LRI U+2066 ... PDI U+2069) as separate LTR runs.
+ *  - English report: LTR paragraphs/tables, Calibri font, no isolation.
  */
 
 (function () {
   'use strict';
 
   let SC = null;
+  let I18N = null;
   if (typeof require !== 'undefined' && typeof module !== 'undefined') {
     try { SC = require('./scenarios.js'); } catch (e) { SC = null; }
-  } else if (typeof extractClaimRows !== 'undefined' && typeof extractAssumptionLines !== 'undefined') {
-    SC = { extractClaimRows, extractAssumptionLines };
+    try { I18N = require('./i18n.js'); } catch (e) { I18N = null; }
+  } else {
+    if (typeof extractClaimRows !== 'undefined' && typeof extractAssumptionLines !== 'undefined') {
+      SC = { extractClaimRows, extractAssumptionLines };
+    }
+    if (typeof window !== 'undefined' && window.I18N) I18N = window.I18N;
+    else if (typeof self !== 'undefined' && self.I18N) I18N = self.I18N;
   }
 
   const LRI = '\u2066';
@@ -32,11 +39,20 @@
     return String(text || '').replace(LATIN_RUN, (m) => LRI + m + PDI);
   }
 
-  function faNum(n) {
+  /* Translate a report/UI key in the report language. Falls back to the
+   * Persian text when i18n is unavailable (should not happen in practice). */
+  function R(lang, key, vars) {
+    if (I18N) return I18N.t(lang, key, vars);
+    return key;
+  }
+
+  function numFmt(n, lang) {
+    if (I18N) return I18N.fmtNum(n, lang);
     return String(n).replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d]);
   }
 
-  function faDateTime(ts) {
+  function dateFmt(ts, lang) {
+    if (I18N) return I18N.fmtDateTime(ts, lang);
     try {
       return new Date(ts).toLocaleString('fa-IR', {
         year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
@@ -44,6 +60,14 @@
     } catch (e) {
       return new Date(ts).toISOString();
     }
+  }
+
+  function faNum(n) {
+    return numFmt(n, 'fa');
+  }
+
+  function faDateTime(ts) {
+    return dateFmt(ts, 'fa');
   }
 
   function excerpt(text, n) {
@@ -56,22 +80,40 @@
     return String(text || '').split('\n').map((s) => s.trim()).filter(Boolean);
   }
 
+  function statusText(status, lang) {
+    const map = {
+      done: 'status.done', error: 'status.error', skipped: 'status.skipped',
+      dropped: 'status.dropped', typing: 'status.typing', waiting: 'status.waiting'
+    };
+    const key = map[status];
+    if (key) return R(lang, key);
+    return status || R(lang, 'main.readyUnknown');
+  }
+
   function statusFa(status) {
-    return { done: 'تمام شد', error: 'خطا', skipped: 'رد شد', dropped: 'کنار گذاشته شد', typing: 'در حال نوشتن', waiting: 'در انتظار' }[status] || status || '—';
+    return statusText(status, 'fa');
   }
 
   /* Split synthesis text into "kept" vs "dropped" argument lists, when the
    * synthesiser wrote them under such headings. Best-effort; empty when
-   * the synthesis does not contain those sections. */
-  function splitKeptDropped(text) {
+   * the synthesis does not contain those sections. Language-aware: the
+   * heading patterns match the synthesis language. */
+  function splitKeptDropped(text, lang) {
+    const l = lang === 'en' ? 'en' : 'fa';
+    const keptRe = l === 'en'
+      ? /remaining|strongest arguments|agreements/i
+      : /باقی‌مانده|استدلال‌های قوی|موارد توافق/;
+    const dropRe = l === 'en'
+      ? /rejected|dropped|removed/i
+      : /رد شده|ردشده|حذف شده|استدلال‌های رد/;
     const kept = [];
     const dropped = [];
     let section = null;
     for (const raw of String(text || '').split('\n')) {
       const line = raw.trim();
       if (!line) continue;
-      if (/باقی‌مانده|استدلال‌های قوی|موارد توافق/.test(line)) { section = 'kept'; continue; }
-      if (/رد شده|ردشده|حذف شده|استدلال‌های رد/.test(line)) { section = 'dropped'; continue; }
+      if (keptRe.test(line)) { section = 'kept'; continue; }
+      if (dropRe.test(line)) { section = 'dropped'; continue; }
       if (/^#{1,3}\s/.test(line)) { section = null; continue; }
       const item = line.replace(/^[-•0-9۰-۹.)\s]+/, '').trim();
       if (!item) continue;
@@ -81,7 +123,16 @@
     return { kept, dropped };
   }
 
-  function buildTraceData(debate, scenario) {
+  /* Translate a stored answer error for the report language. Prefers the
+   * machine key (errorKey) when present; falls back to the stored string. */
+  function errorText(a, lang) {
+    if (!a) return '';
+    if (I18N) return I18N.errText(a, lang);
+    return a.error || '';
+  }
+
+  function buildTraceData(debate, scenario, lang) {
+    const l = lang === 'en' ? 'en' : 'fa';
     const kind = (scenario && scenario.traceKind) || 'critique';
     const answers = debate.answers || {};
     const phases = debate.phases || [];
@@ -95,7 +146,14 @@
         const r2 = answers[1] && answers[1][id];
         rows.push([nameOf(id), r1 ? excerpt(r1.text, 200) : '—', r2 ? excerpt(r2.text, 200) : '—']);
       }
-      return { kind, title: 'مسیر رسیدن به نتیجه — ترکیب ایده‌ها', table: { headers: ['مدل', 'ایده‌های دور اول (گزیده)', 'ترکیب در دور دوم (گزیده)'], rows } };
+      return {
+        kind,
+        title: R(l, 'report.traceBrainstorm'),
+        table: {
+          headers: [R(l, 'report.headersBrainstorm.0'), R(l, 'report.headersBrainstorm.1'), R(l, 'report.headersBrainstorm.2')],
+          rows
+        }
+      };
     }
 
     if (kind === 'factcheck') {
@@ -110,9 +168,16 @@
         }
       }
       if (rows.length) {
-        return { kind, title: 'مسیر رسیدن به نتیجه — جدول راستی‌آزمایی ادعاها', table: { headers: ['ادعا', 'وضعیت', 'منبع'], rows } };
+        return {
+          kind,
+          title: R(l, 'report.traceFactcheck'),
+          table: {
+            headers: [R(l, 'report.headersFactcheck.0'), R(l, 'report.headersFactcheck.1'), R(l, 'report.headersFactcheck.2')],
+            rows
+          }
+        };
       }
-      return { kind, title: 'مسیر رسیدن به نتیجه — راستی‌آزمایی', paragraphs: ['جدول ادعاها از جواب‌ها استخراج نشد؛ متن کامل دورهای راستی‌آزمایی در بخش دورها آمده است.'] };
+      return { kind, title: R(l, 'report.traceFactcheckEmpty'), paragraphs: [R(l, 'report.traceFactcheckEmptyText')] };
     }
 
     if (kind === 'deep') {
@@ -127,20 +192,27 @@
         }
       }
       if (rows.length) {
-        return { kind, title: 'مسیر رسیدن به نتیجه — فرض‌های به چالش کشیده‌شده', table: { headers: ['مدل', 'فرض به چالش کشیده‌شده'], rows } };
+        return {
+          kind,
+          title: R(l, 'report.traceDeep'),
+          table: {
+            headers: [R(l, 'report.headersDeep.0'), R(l, 'report.headersDeep.1')],
+            rows
+          }
+        };
       }
-      return { kind, title: 'مسیر رسیدن به نتیجه — فرض‌های به چالش کشیده‌شده', paragraphs: ['فرض مشخصی با قالب «فرض:» در جواب‌ها پیدا نشد؛ متن کامل دورها در بخش دورها آمده است.'] };
+      return { kind, title: R(l, 'report.traceDeep'), paragraphs: [R(l, 'report.traceDeepEmptyText')] };
     }
 
     // critique (default)
     const synthText = (debate.synthesis && debate.synthesis.text) || '';
-    const lists = splitKeptDropped(synthText);
+    const lists = splitKeptDropped(synthText, l);
     if (lists.kept.length || lists.dropped.length) {
       return {
-        kind, title: 'مسیر رسیدن به نتیجه — استدلال‌ها',
+        kind, title: R(l, 'report.traceCritique'),
         lists: [
-          { heading: 'استدلال‌های باقی‌مانده', items: lists.kept },
-          { heading: 'استدلال‌های ردشده', items: lists.dropped }
+          { heading: R(l, 'report.keptHeading'), items: lists.kept },
+          { heading: R(l, 'report.droppedHeading'), items: lists.dropped }
         ]
       };
     }
@@ -150,50 +222,70 @@
       const a = answers[lastIndex] && answers[lastIndex][id];
       rows.push([nameOf(id), a ? excerpt(a.text, 300) : '—']);
     }
-    return { kind, title: 'مسیر رسیدن به نتیجه — مواضع نهایی', table: { headers: ['مدل', 'گزیده موضع نهایی'], rows } };
+    return {
+      kind, title: R(l, 'report.traceCritiqueFallback'),
+      table: {
+        headers: [R(l, 'report.headersCritiqueFallback.0'), R(l, 'report.headersCritiqueFallback.1')],
+        rows
+      }
+    };
   }
 
   /* ---------------- .docx generation ---------------- */
 
   async function buildDebateDocx(debate, opts) {
     const docx = opts.docxLib;
-    const font = (opts.settings && opts.settings.font) || 'B Nazanin';
+    const lang = opts.reportLang === 'en' ? 'en' : 'fa';
+    const isFa = lang === 'fa';
+    const font = isFa ? ((opts.settings && opts.settings.font) || 'B Nazanin') : 'Calibri';
     const scenario = opts.scenario || { name: debate.scenarioName || '', traceKind: 'critique' };
+    const scenarioName = (SC && SC.scenarioField)
+      ? SC.scenarioField(scenario, 'name', lang)
+      : (scenario.name || debate.scenarioName || '');
     const names = debate.participantNames || {};
     const nameOf = (id) => names[id] || id;
 
     const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, BorderStyle } = docx;
 
     function runs(text, extra) {
-      // Split into Persian and Latin segments; wrap Latin in bidi isolates.
-      const parts = isolateLatin(text).split(/(\u2066[^\u2069]*\u2069)/g).filter(Boolean);
+      // Persian report: split into Persian and Latin segments; wrap Latin
+      // in bidi isolates. English report: plain runs, no isolation.
+      const src = isFa ? isolateLatin(text) : String(text || '');
+      const parts = isFa
+        ? src.split(/(\u2066[^\u2069]*\u2069)/g).filter(Boolean)
+        : [src];
       return parts.map((p) => new TextRun(Object.assign({ text: p, font }, extra || {})));
     }
 
     function para(text, extra) {
-      const o = Object.assign({ bidirectional: true, alignmentType: AlignmentType.RIGHT }, extra || {});
+      // Persian: bidi alone — Word/LibreOffice right-align an RTL paragraph
+      // by default. (docx 9 flips an explicit RIGHT to jc="left" when bidi
+      // is set, so do not pass alignment at all for fa.)
+      const o = Object.assign(
+        isFa ? {} : { alignment: AlignmentType.LEFT },
+        extra || {}
+      );
+      if (isFa) o.bidirectional = true;
       o.children = runs(text, o.runOpts || {});
       delete o.runOpts;
       return new Paragraph(o);
     }
 
     function heading(text, level) {
-      return new Paragraph({
+      const o = {
         heading: level,
-        bidirectional: true,
-        alignmentType: AlignmentType.RIGHT,
         children: runs(text, { bold: true, size: level === HeadingLevel.HEADING_1 ? 32 : 26 })
-      });
+      };
+      if (isFa) o.bidirectional = true;
+      else o.alignment = AlignmentType.LEFT;
+      return new Paragraph(o);
     }
 
     function cell(text, bold) {
-      return new TableCell({
-        children: [new Paragraph({
-          bidirectional: true,
-          alignmentType: AlignmentType.RIGHT,
-          children: runs(text, { bold: !!bold, size: 22 })
-        })]
-      });
+      const pOpts = { children: runs(text, { bold: !!bold, size: 22 }) };
+      if (isFa) pOpts.bidirectional = true;
+      else pOpts.alignment = AlignmentType.LEFT;
+      return new TableCell({ children: [new Paragraph(pOpts)] });
     }
 
     function table(headers, rows) {
@@ -207,7 +299,7 @@
       return new Table({
         rows: [headerRow].concat(bodyRows),
         width: { size: 100, type: WidthType.PERCENTAGE },
-        visuallyRightToLeft: true,
+        visuallyRightToLeft: isFa,
         borders: {
           top: { style: BorderStyle.SINGLE, size: 4 },
           left: { style: BorderStyle.SINGLE, size: 4 },
@@ -220,32 +312,32 @@
     }
 
     const children = [];
-    children.push(heading('گزارش مناظره چند هوش مصنوعی', HeadingLevel.HEADING_1));
-    children.push(para('سوال: ' + (debate.question || ''), { runOpts: { bold: true } }));
-    children.push(para('تاریخ و ساعت: ' + faDateTime(debate.startedAt || Date.now())));
-    children.push(para('سناریو: ' + (scenario.name || debate.scenarioId || '')));
-    children.push(para('شرکت‌کننده‌ها: ' + (debate.participantIds || []).map(nameOf).join('، ')));
-    children.push(para('تعداد دورها: ' + faNum((debate.phases || []).length)));
+    children.push(heading(R(lang, 'report.title'), HeadingLevel.HEADING_1));
+    children.push(para(R(lang, 'report.question', { text: debate.question || '' }), { runOpts: { bold: true } }));
+    children.push(para(R(lang, 'report.datetime', { text: dateFmt(debate.startedAt || Date.now(), lang) })));
+    children.push(para(R(lang, 'report.scenario', { text: scenarioName || debate.scenarioId || '' })));
+    children.push(para(R(lang, 'report.participants', { text: (debate.participantIds || []).map(nameOf).join(isFa ? '، ' : ', ') })));
+    children.push(para(R(lang, 'report.rounds', { n: numFmt((debate.phases || []).length, lang) })));
 
     // Round by round.
     (debate.phases || []).forEach((phase, pi) => {
-      children.push(heading(phase.label || ('دور ' + (pi + 1)), HeadingLevel.HEADING_2));
+      children.push(heading(phase.label || R(lang, 'report.roundFallback', { n: numFmt(pi + 1, lang) }), HeadingLevel.HEADING_2));
       const round = (debate.answers || {})[pi] || {};
       for (const aiId of debate.participantIds || []) {
         const a = round[aiId];
-        children.push(para(nameOf(aiId) + (a && a.status === 'error' ? ' — خطا: ' + (a.error || '') : ''), { runOpts: { bold: true } }));
+        children.push(para(nameOf(aiId) + (a && a.status === 'error' ? R(lang, 'report.errorSuffix', { error: errorText(a, lang) }) : ''), { runOpts: { bold: true } }));
         if (a && a.text) {
           for (const p of splitParagraphs(a.text)) {
             children.push(para(p));
           }
         } else {
-          children.push(para('جوابی ثبت نشد.'));
+          children.push(para(R(lang, 'report.noAnswer')));
         }
       }
     });
 
     // Trace section.
-    const trace = buildTraceData(debate, scenario);
+    const trace = buildTraceData(debate, scenario, lang);
     children.push(heading(trace.title, HeadingLevel.HEADING_2));
     if (trace.table) children.push(table(trace.table.headers, trace.table.rows));
     if (trace.paragraphs) for (const p of trace.paragraphs) children.push(para(p));
@@ -261,41 +353,49 @@
       const round = (debate.answers || {})[pi] || {};
       const ok = Object.values(round).filter((a) => a.status === 'done').length;
       const total = Object.values(round).reduce((s, a) => s + (a.durationMs || 0), 0);
-      return [phase.label || ('دور ' + faNum(pi + 1)), faNum(ok) + ' از ' + faNum((debate.participantIds || []).length), faNum(Math.round(total / 1000)) + ' ثانیه'];
+      return [
+        phase.label || R(lang, 'report.roundFallback', { n: numFmt(pi + 1, lang) }),
+        R(lang, 'report.of', { a: numFmt(ok, lang), b: numFmt((debate.participantIds || []).length, lang) }),
+        R(lang, 'report.seconds', { n: numFmt(Math.round(total / 1000), lang) })
+      ];
     });
-    children.push(para('خلاصه دورها:', { runOpts: { bold: true } }));
-    children.push(table(['دور', 'جواب‌های موفق', 'زمان تقریبی'], summaryRows));
+    children.push(para(R(lang, 'report.roundSummary'), { runOpts: { bold: true } }));
+    children.push(table(
+      [R(lang, 'report.summaryHeader.0'), R(lang, 'report.summaryHeader.1'), R(lang, 'report.summaryHeader.2')],
+      summaryRows));
 
     // Synthesis.
-    children.push(heading('جمع‌بندی نهایی', HeadingLevel.HEADING_2));
+    children.push(heading(R(lang, 'report.synthTitle'), HeadingLevel.HEADING_2));
     const synth = debate.synthesis || {};
     if (synth.text) {
-      const modeFa = synth.mode === 'auto' ? 'خودکار' : 'دستی';
-      children.push(para('نوشته شده توسط ' + nameOf(synth.by) + ' (' + modeFa + ')', { runOpts: { bold: true } }));
+      const modeText = R(lang, synth.mode === 'auto' ? 'main.synthModeAuto' : 'main.synthModeManual');
+      children.push(para(R(lang, 'report.synthBy', { name: nameOf(synth.by), mode: modeText }), { runOpts: { bold: true } }));
       for (const p of splitParagraphs(synth.text)) {
         children.push(para(p));
       }
     } else {
-      children.push(para('جمع‌بندی نوشته نشد' + (synth.error ? ': ' + synth.error : '.')));
+      children.push(para(R(lang, 'report.synthMissing') + (synth.error ? ': ' + errorText(synth, lang) : '.')));
     }
 
     // Appendix.
-    children.push(heading('پیوست — زمان و وضعیت هر مدل', HeadingLevel.HEADING_2));
+    children.push(heading(R(lang, 'report.appendixTitle'), HeadingLevel.HEADING_2));
     const appRows = [];
     (debate.phases || []).forEach((phase, pi) => {
       const round = (debate.answers || {})[pi] || {};
       for (const aiId of debate.participantIds || []) {
         const a = round[aiId];
         appRows.push([
-          phase.label || ('دور ' + faNum(pi + 1)),
+          phase.label || R(lang, 'report.roundFallback', { n: numFmt(pi + 1, lang) }),
           nameOf(aiId),
-          a ? statusFa(a.status) : '—',
-          a ? faNum(a.chars) : '۰',
-          a ? faNum(Math.round((a.durationMs || 0) / 1000)) + ' ثانیه' : '—'
+          a ? statusText(a.status, lang) : '—',
+          a ? numFmt(a.chars, lang) : numFmt(0, lang),
+          a ? R(lang, 'report.seconds', { n: numFmt(Math.round((a.durationMs || 0) / 1000), lang) }) : '—'
         ]);
       }
     });
-    children.push(table(['دور', 'مدل', 'وضعیت', 'نویسه', 'زمان'], appRows));
+    children.push(table(
+      [R(lang, 'report.appendixHeader.0'), R(lang, 'report.appendixHeader.1'), R(lang, 'report.appendixHeader.2'), R(lang, 'report.appendixHeader.3'), R(lang, 'report.appendixHeader.4')],
+      appRows));
 
     const doc = new Document({
       sections: [{
@@ -317,18 +417,22 @@
   }
 
   function buildPrintHtml(debate, opts) {
+    const lang = opts.reportLang === 'en' ? 'en' : 'fa';
     const scenario = opts.scenario || { name: debate.scenarioName || '' };
+    const scenarioName = (SC && SC.scenarioField)
+      ? SC.scenarioField(scenario, 'name', lang)
+      : (scenario.name || debate.scenarioName || '');
     const names = debate.participantNames || {};
     const nameOf = (id) => names[id] || id;
-    const trace = buildTraceData(debate, scenario);
+    const trace = buildTraceData(debate, scenario, lang);
     let h = '';
-    h += '<h1>گزارش مناظره چند هوش مصنوعی</h1>';
-    h += '<p><b>سوال:</b> ' + escHtml(debate.question || '') + '</p>';
-    h += '<p><b>تاریخ و ساعت:</b> ' + escHtml(faDateTime(debate.startedAt || Date.now())) + '</p>';
-    h += '<p><b>سناریو:</b> ' + escHtml(scenario.name || '') + '</p>';
-    h += '<p><b>شرکت‌کننده‌ها:</b> ' + escHtml((debate.participantIds || []).map(nameOf).join('، ')) + '</p>';
+    h += '<h1>' + escHtml(R(lang, 'report.title')) + '</h1>';
+    h += '<p><b>' + escHtml(R(lang, 'report.question', { text: debate.question || '' })) + '</b></p>';
+    h += '<p><b>' + escHtml(R(lang, 'report.datetime', { text: dateFmt(debate.startedAt || Date.now(), lang) })) + '</b></p>';
+    h += '<p><b>' + escHtml(R(lang, 'report.scenario', { text: scenarioName })) + '</b></p>';
+    h += '<p><b>' + escHtml(R(lang, 'report.participants', { text: (debate.participantIds || []).map(nameOf).join(lang === 'fa' ? '، ' : ', ') })) + '</b></p>';
     (debate.phases || []).forEach((phase, pi) => {
-      h += '<h2>' + escHtml(phase.label || ('دور ' + (pi + 1))) + '</h2>';
+      h += '<h2>' + escHtml(phase.label || R(lang, 'report.roundFallback', { n: numFmt(pi + 1, lang) })) + '</h2>';
       const round = (debate.answers || {})[pi] || {};
       for (const aiId of debate.participantIds || []) {
         const a = round[aiId];
@@ -336,7 +440,7 @@
         if (a && a.text) {
           for (const p of splitParagraphs(a.text)) h += '<p>' + escHtml(p) + '</p>';
         } else {
-          h += '<p>جوابی ثبت نشد.</p>';
+          h += '<p>' + escHtml(R(lang, 'report.noAnswer')) + '</p>';
         }
       }
     });
@@ -357,12 +461,13 @@
       }
     }
     const synth = debate.synthesis || {};
-    h += '<h2>جمع‌بندی نهایی</h2>';
+    h += '<h2>' + escHtml(R(lang, 'report.synthTitle')) + '</h2>';
     if (synth.text) {
-      h += '<p><b>نوشته شده توسط ' + escHtml(nameOf(synth.by)) + ' (' + (synth.mode === 'auto' ? 'خودکار' : 'دستی') + ')</b></p>';
+      const modeText = R(lang, synth.mode === 'auto' ? 'main.synthModeAuto' : 'main.synthModeManual');
+      h += '<p><b>' + escHtml(R(lang, 'report.synthBy', { name: nameOf(synth.by), mode: modeText })) + '</b></p>';
       for (const p of splitParagraphs(synth.text)) h += '<p>' + escHtml(p) + '</p>';
     } else {
-      h += '<p>جمع‌بندی نوشته نشد.</p>';
+      h += '<p>' + escHtml(R(lang, 'report.synthMissing')) + '</p>';
     }
     return h;
   }

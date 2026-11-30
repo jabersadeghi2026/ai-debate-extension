@@ -13,7 +13,7 @@
  *    alarm keeps the worker warm during a running debate.
  */
 
-importScripts('adapters.js', 'scenarios.js');
+importScripts('adapters.js', 'scenarios.js', 'i18n.js');
 
 const KEY_STATE = 'councilState';
 const KEY_SCENARIOS = 'scenarios';
@@ -22,7 +22,7 @@ const KEY_OVERRIDES = 'adapterOverrides';
 const KEY_LAST = 'lastDebate';
 
 let state = null;
-let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000 };
+let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui' };
 let scenarioRecords = null;
 const pendingJobs = new Map(); // jobId -> { resolve, timer, aiId, phaseIndex }
 let lastBroadcastAt = 0;
@@ -30,18 +30,56 @@ let saveTimer = null;
 
 /* ---------- small helpers ---------- */
 
-function faTime(date) {
+/* UI language for log messages and built-in prompts ('fa' default). */
+function uiLang() {
+  return (settings && settings.uiLang === 'en') ? 'en' : 'fa';
+}
+
+function timeStr(date) {
   try {
-    return new Date(date).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return new Date(date).toLocaleTimeString(uiLang() === 'fa' ? 'fa-IR' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   } catch (e) {
     return new Date(date).toISOString();
   }
 }
 
-function log(kind, aiId, message) {
+/* Log a message by i18n key (translated into the current UI language at
+ * log time). Use logRaw only for messages that are already user text. */
+function log(kind, aiId, key, vars) {
   if (!state) return;
-  state.log.push({ ts: Date.now(), time: faTime(Date.now()), kind, aiId: aiId || null, message });
+  let message = key;
+  try {
+    if (typeof I18N !== 'undefined' && I18N) message = I18N.t(uiLang(), key, vars || {});
+  } catch (e) { message = key; }
+  state.log.push({ ts: Date.now(), time: timeStr(Date.now()), kind, aiId: aiId || null, message });
   if (state.log.length > 500) state.log = state.log.slice(-500);
+}
+
+function logRaw(kind, aiId, message) {
+  if (!state) return;
+  state.log.push({ ts: Date.now(), time: timeStr(Date.now()), kind, aiId: aiId || null, message });
+  if (state.log.length > 500) state.log = state.log.slice(-500);
+}
+
+/* Normalise a thrown value for I18N.errText. */
+function errObjOf(e) {
+  return { error: (e && e.message) || '', errorParams: (e && e.errorParams) || {} };
+}
+
+function fmtN(n) {
+  try {
+    return (typeof I18N !== 'undefined' && I18N) ? I18N.fmtNum(n, uiLang()) : String(n);
+  } catch (e) {
+    return String(n);
+  }
+}
+
+function errTextOf(obj) {
+  try {
+    return (typeof I18N !== 'undefined' && I18N) ? I18N.errText(obj, uiLang()) : ((obj && obj.error) || '');
+  } catch (e) {
+    return (obj && obj.error) || '';
+  }
 }
 
 function scheduleSave() {
@@ -194,12 +232,12 @@ function sendToTab(tabId, msg, timeoutMs) {
 
 async function checkReadiness(aiId) {
   const tabId = state.tabs[aiId];
-  if (!tabId) return { ok: false, error: 'تب باز نشد' };
+  if (!tabId) return { ok: false, error: 'err.tab-not-open' };
   await waitForTabComplete(tabId, 20000);
   let alive = await ensureContentScript(tabId);
-  if (!alive) return { ok: false, loggedIn: false, inputFound: false, inputEnabled: false, error: 'به صفحه وصل نشد' };
+  if (!alive) return { ok: false, loggedIn: false, inputFound: false, inputEnabled: false, error: 'err.not-connected' };
   const res = await sendToTab(tabId, { type: 'council:readiness' }, 10000);
-  if (!res) return { ok: false, loggedIn: false, inputFound: false, inputEnabled: false, error: 'پاسخ از صفحه نرسید' };
+  if (!res) return { ok: false, loggedIn: false, inputFound: false, inputEnabled: false, error: 'err.no-response' };
   return res;
 }
 
@@ -233,7 +271,7 @@ function sendToAI(aiId, text, phaseIndex) {
       if (state && state.pendingJobs) {
         state.pendingJobs = state.pendingJobs.filter((j) => j.jobId !== jobId);
       }
-      resolve({ ok: false, error: 'پاسخ نرسید (پایان زمان)', errorKey: 'timeout' });
+      resolve({ ok: false, error: 'err.timeout', errorKey: 'timeout' });
     }, timeoutMs);
     registerPendingJob(jobId, aiId, phaseIndex, resolve, timer);
     chrome.tabs.sendMessage(tabId, { type: 'council:send', text, jobId, timeoutMs: ADAPTER_DEFAULTS.timeoutMs }, (resp) => {
@@ -264,15 +302,17 @@ function applyAnswer(aiId, phaseIndex, result, jobId) {
     durationMs: result.durationMs || 0,
     status: result.ok ? 'done' : 'error',
     error: result.error || null,
+    errorKey: result.errorKey || null,
+    errorParams: result.errorParams || null,
     jobId: jobId || null,
     timedOut: !!result.timedOut
   };
   state.answers[phaseIndex][aiId] = record;
   state.aiStatus[aiId] = result.ok ? 'done' : 'error';
   if (result.ok) {
-    log('answer', aiId, 'جواب کامل شد (' + record.chars + ' نویسه، ' + Math.round(record.durationMs / 1000) + ' ثانیه)');
+    log('answer', aiId, 'log.answerDone', { chars: fmtN(record.chars), secs: fmtN(Math.round(record.durationMs / 1000)) });
   } else {
-    log('error', aiId, 'خطا: ' + (result.error || 'نامشخص'));
+    log('error', aiId, 'log.error', { error: errTextOf(result) || I18N.t(uiLang(), 'main.readyUnknown') });
   }
   if (state.pendingJobs) {
     state.pendingJobs = state.pendingJobs.filter((j) => j.jobId !== jobId);
@@ -290,12 +330,12 @@ async function runPreflight(participantIds, screen) {
   const bounds = gridBounds(participantIds.length, screen);
   for (let i = 0; i < participantIds.length; i++) {
     const aiId = participantIds[i];
-    log('info', aiId, 'باز کردن پنجره ' + adapterName(aiId));
+    log('info', aiId, 'log.openWindow', { name: adapterName(aiId) });
     try {
       const tabId = await openAIWindow(aiId, bounds[i]);
       state.tabs[aiId] = tabId;
     } catch (e) {
-      log('error', aiId, 'باز کردن پنجره ناموفق: ' + (e && e.message));
+      log('error', aiId, 'log.openWindowFailed', { error: (e && e.message) || '' });
       state.tabs[aiId] = null;
     }
     broadcast();
@@ -304,9 +344,11 @@ async function runPreflight(participantIds, screen) {
   for (const aiId of participantIds) {
     const r = await checkReadiness(aiId);
     readiness[aiId] = r;
-    log(r.ok ? 'ready' : 'error', aiId, r.ok
-      ? 'آماده است'
-      : ('آماده نیست: ' + (r.error || 'نامشخص')));
+    if (r.ok) {
+      log('ready', aiId, 'log.ready');
+    } else {
+      log('error', aiId, 'log.notReady', { error: errTextOf({ error: r.error }) || I18N.t(uiLang(), 'main.readyUnknown') });
+    }
     broadcast();
   }
   state.readiness = readiness;
@@ -323,21 +365,21 @@ async function runPhase(phaseIndex) {
   const activeIds = state.participantIds.filter(
     (id) => state.aiStatus[id] !== 'skipped' && state.aiStatus[id] !== 'dropped'
   );
-  log('info', null, phase.label + ' شروع شد');
+  log('info', null, 'log.phaseStarted', { label: phase.label });
   const jobs = activeIds.map(async (aiId) => {
     let prompt;
     if (phase.kind === 'opening') {
-      prompt = buildOpeningPrompt(scenario, state.question);
+      prompt = buildOpeningPrompt(scenario, state.question, state.debateLang);
     } else {
       const own = (prev[aiId] && prev[aiId].text) || '';
       const others = activeIds
         .filter((x) => x !== aiId)
         .map((x) => ({ aiId: x, name: adapterName(x), text: (prev[x] && prev[x].text) || '' }))
         .filter((o) => o.text);
-      prompt = buildRespondPrompt(scenario, phase.respondIndex, { question: state.question, own, others });
+      prompt = buildRespondPrompt(scenario, phase.respondIndex, { question: state.question, own, others }, state.debateLang);
     }
     state.aiStatus[aiId] = 'typing';
-    log('send', aiId, 'ارسال پیام در ' + phase.label);
+    log('send', aiId, 'log.sendMessage', { label: phase.label });
     broadcast();
     const res = await safeSendToAI(aiId, prompt, phaseIndex);
     // The answer event may already have applied this result (idempotent
@@ -352,7 +394,7 @@ async function runPhase(phaseIndex) {
   await Promise.allSettled(jobs);
   const round = state.answers[phaseIndex] || {};
   const okCount = Object.values(round).filter((a) => a.status === 'done').length;
-  log('info', null, phase.label + ' تمام شد — ' + okCount + ' جواب موفق');
+  log('info', null, 'log.phaseDone', { label: phase.label, n: fmtN(okCount) });
   // AIs that errored stay 'error' and are excluded from later phases unless retried.
   for (const id of state.participantIds) {
     const a = round[id];
@@ -371,10 +413,11 @@ async function runVote() {
     .filter((id) => finalRound[id] && finalRound[id].text)
     .map((id, i) => ({ num: i + 1, aiId: id, name: adapterName(id), text: finalRound[id].text }));
   if (cands.length < 2) return null;
+  const lang = state.debateLang === 'en' ? 'en' : 'fa';
   const prompt =
-    'چند جواب نهایی به یک سوال داده شده است. بهترین جواب را انتخاب کن و فقط عدد آن را بنویس، بدون هیچ توضیح اضافه.\n\n' +
-    cands.map((c) => '--- جواب ' + c.num + ' ---\n' + c.text.slice(0, 1500)).join('\n\n');
-  log('info', null, 'رأی‌گیری ناشناس برای انتخاب جمع‌بندی‌کننده شروع شد');
+    I18N.t(lang, 'vote.promptIntro') + '\n\n' +
+    cands.map((c) => I18N.t(lang, 'vote.answerSep', { n: I18N.fmtNum(c.num, lang) }) + '\n' + c.text.slice(0, 1500)).join('\n\n');
+  log('info', null, 'log.voteStarted');
   const votes = {};
   await Promise.allSettled(cands.map(async (c) => {
     const res = await safeSendToAI(c.aiId, prompt, null);
@@ -391,7 +434,8 @@ async function runVote() {
   for (const [aiId, v] of Object.entries(votes)) {
     if (v > bestVotes) { best = aiId; bestVotes = v; }
   }
-  log('info', null, best ? ('برنده رأی‌گیری: ' + adapterName(best)) : 'رأی‌گیری نتیجه‌ای نداشت');
+  if (best) log('info', null, 'log.voteWinner', { name: adapterName(best) });
+  else log('info', null, 'log.voteNoWinner');
   return best;
 }
 
@@ -412,7 +456,11 @@ async function ensureSynthTab(aiId) {
   await waitForTabComplete(tabId, 30000);
   await ensureContentScript(tabId);
   const ready = await checkReadiness(aiId);
-  if (!ready.ok) throw new Error('جمع‌بندی‌کننده آماده نیست: ' + (ready.error || 'نامشخص'));
+  if (!ready.ok) {
+    const err = new Error('err.synthNotReady');
+    err.errorParams = { error: errTextOf({ error: ready.error }) };
+    throw err;
+  }
   return tabId;
 }
 
@@ -425,7 +473,7 @@ async function runSynthesis() {
     synthId = await runVote();
     if (!synthId) {
       synthId = settings.defaultSynthesizer || 'chatgpt';
-      log('info', null, 'رأی‌گیری ناموفق بود؛ جمع‌بندی‌کننده پیش‌فرض: ' + adapterName(synthId));
+      log('info', null, 'log.voteFallback', { name: adapterName(synthId) });
     }
   } else {
     synthId = state.synthesizer;
@@ -436,8 +484,8 @@ async function runSynthesis() {
   try {
     await ensureSynthTab(synthId);
   } catch (e) {
-    state.synthesis = { by: synthId, mode, text: '', status: 'error', error: (e && e.message) || 'نامشخص' };
-    log('error', synthId, 'آماده‌سازی جمع‌بندی‌کننده ناموفق: ' + (e && e.message));
+    state.synthesis = { by: synthId, mode, text: '', status: 'error', error: (e && e.message) || 'err.generic', errorParams: (e && e.errorParams) || {} };
+    log('error', synthId, 'log.synthPrepareFailed', { error: errTextOf(errObjOf(e)) });
     saveNow();
     broadcast(true);
     return;
@@ -451,37 +499,44 @@ async function runSynthesis() {
   state.transcript = transcript;
   const chunks = chunkText(transcript, settings.chunkChars || 3000);
   for (let i = 0; i < chunks.length; i++) {
-    log('send', synthId, 'ارسال بخش ' + (i + 1) + ' از ' + chunks.length + ' متن مناظره به جمع‌بندی‌کننده');
+    log('send', synthId, 'log.sendChunk', { i: fmtN(i + 1), n: fmtN(chunks.length) });
     await safeSendToAI(synthId,
-      'بخش ' + (i + 1) + ' از ' + chunks.length + ' از متن یک مناظره — فقط بخوان و در جواب فقط بنویس «خواندم»:\n' + chunks[i],
+      I18N.t(state.debateLang, 'chunk.prefix', { i: I18N.fmtNum(i + 1, state.debateLang), n: I18N.fmtNum(chunks.length, state.debateLang) }) + '\n' + chunks[i],
       null);
   }
-  const synthPrompt = buildSynthesisPrompt(scenario, state.question, transcript);
-  log('send', synthId, 'ارسال دستور جمع‌بندی نهایی');
+  const synthPrompt = buildSynthesisPrompt(scenario, state.question, transcript, state.debateLang);
+  log('send', synthId, 'log.sendSynthesis');
   const res = await safeSendToAI(synthId, synthPrompt, null);
   state.synthesis = {
     by: synthId,
     mode,
     text: (res && res.text) || '',
     status: res && res.ok ? 'done' : 'error',
-    error: (res && res.error) || null
+    error: (res && res.error) || null,
+    errorKey: (res && res.errorKey) || null,
+    errorParams: (res && res.errorParams) || null
   };
-  log(res && res.ok ? 'answer' : 'error', synthId,
-    res && res.ok ? 'جمع‌بندی نهایی نوشته شد' : ('جمع‌بندی ناموفق: ' + (res && res.error)));
+  if (res && res.ok) {
+    log('answer', synthId, 'log.synthDone');
+  } else {
+    log('error', synthId, 'log.synthFailed', { error: errTextOf(res) });
+  }
   saveNow();
   broadcast(true);
 }
 
 async function runDebate() {
   const scenario = getScenarioRecord(state.scenarioId);
-  state.phases = buildPhaseList(scenario, state.roundsOverride);
+  state.phases = buildPhaseList(scenario, state.roundsOverride, state.debateLang);
   state.status = 'running';
   state.startedAt = Date.now();
   state.answers = {};
   state.synthesis = null;
   chrome.alarms.create('council-keepalive', { periodInMinutes: 1 });
-  log('info', null, 'مناظره شروع شد — سناریو: ' + scenario.name + '، شرکت‌کننده‌ها: ' +
-    state.participantIds.map(adapterName).join('، '));
+  log('info', null, 'log.debateStarted', {
+    scenario: scenarioField(scenario, 'name', uiLang()),
+    participants: state.participantIds.map(adapterName).join(uiLang() === 'fa' ? '، ' : ', ')
+  });
   broadcast(true);
   try {
     for (let i = 0; i < state.phases.length; i++) {
@@ -493,24 +548,24 @@ async function runDebate() {
         (id) => state.aiStatus[id] !== 'skipped' && state.aiStatus[id] !== 'dropped'
       ).length;
       if (totalDone < 1) {
-        throw new Error('هیچ هوش مصنوعی جواب نداد؛ مناظره متوقف شد');
+        throw new Error('err.noAnswers');
       }
       if (remaining < 2) {
-        log('info', null, 'کمتر از ۲ مدل فعال باقی ماند؛ می‌رویم سراغ جمع‌بندی با جواب‌های موجود');
+        log('info', null, 'log.tooFewActive');
         break;
       }
       if (okCount === 0) {
-        log('info', null, 'این دور جواب تازه‌ای نداشت؛ می‌رویم سراغ جمع‌بندی با جواب‌های موجود');
+        log('info', null, 'log.noNewAnswers');
         break;
       }
     }
     await runSynthesis();
     state.status = 'done';
     state.finishedAt = Date.now();
-    log('info', null, 'مناظره تمام شد');
+    log('info', null, 'log.debateDone');
   } catch (e) {
     state.status = 'error';
-    state.error = (e && e.message) || 'خطای نامشخص';
+    state.error = (e && e.message) || 'err.generic';
     log('error', null, state.error);
   }
   try { chrome.alarms.clear('council-keepalive'); } catch (e) {}
@@ -533,6 +588,7 @@ function newState(config) {
     participantIds: config.participantIds || [],
     synthesizer: config.synthesizer || 'auto',
     roundsOverride: config.roundsOverride || null,
+    debateLang: (config.debateLang === 'en' || config.debateLang === 'fa') ? config.debateLang : 'fa',
     screen: config.screen || null,
     tabs: {},
     windows: {},
@@ -606,23 +662,29 @@ async function handlePanelMessage(msg) {
 
     case 'council:testSelectors': {
       const tabId = state && state.tabs[msg.aiId];
-      if (!tabId) return { ok: false, error: 'تب این مدل باز نیست' };
+      if (!tabId) return { ok: false, error: 'err.tabClosed' };
       const res = await sendToTab(tabId, { type: 'council:testSelectors' }, 10000);
-      return res || { ok: false, error: 'پاسخ از صفحه نرسید' };
+      return res || { ok: false, error: 'err.no-response' };
     }
 
     case 'council:start': {
       const cfg = msg.payload || {};
       const ids = (cfg.participantIds || []).slice(0, 4);
-      if (ids.length < 2) return { ok: false, error: 'حداقل ۲ هوش مصنوعی انتخاب کنید' };
-      if (!cfg.question || !cfg.question.trim()) return { ok: false, error: 'سوال را بنویسید' };
+      if (ids.length < 2) return { ok: false, error: 'err.minAIs' };
+      if (!cfg.question || !cfg.question.trim()) return { ok: false, error: 'err.noQuestion' };
       await loadScenarioRecords();
+      // Debate language: explicit from the panel, else the report-language
+      // setting ('ui' = same as UI language), else the UI language.
+      const debateLang = (cfg.debateLang === 'en' || cfg.debateLang === 'fa') ? cfg.debateLang
+        : (settings.reportLang === 'fa' || settings.reportLang === 'en') ? settings.reportLang
+        : uiLang();
       state = newState({
         question: cfg.question.trim(),
         scenarioId: cfg.scenarioId,
         participantIds: ids,
         synthesizer: cfg.synthesizer || 'auto',
         roundsOverride: cfg.roundsOverride || null,
+        debateLang,
         screen: cfg.screen || null
       });
       saveNow();
@@ -631,7 +693,7 @@ async function handlePanelMessage(msg) {
     }
 
     case 'council:recheck': {
-      if (!state || !state.participantIds.length) return { ok: false, error: 'مناظره‌ای شروع نشده است' };
+      if (!state || !state.participantIds.length) return { ok: false, error: 'err.noDebate' };
       const readiness = {};
       for (const aiId of state.participantIds) {
         readiness[aiId] = await checkReadiness(aiId);
@@ -643,17 +705,17 @@ async function handlePanelMessage(msg) {
     }
 
     case 'council:begin': {
-      if (!state) return { ok: false, error: 'مناظره‌ای شروع نشده است' };
+      if (!state) return { ok: false, error: 'err.noDebate' };
       const readyOnly = !!msg.readyOnly;
       if (readyOnly) {
         const readyIds = state.participantIds.filter((id) => state.readiness[id] && state.readiness[id].ok);
-        if (readyIds.length < 2) return { ok: false, error: 'کمتر از ۲ مدل آماده‌اند' };
+        if (readyIds.length < 2) return { ok: false, error: 'err.tooFewReady' };
         state.participantIds = readyIds;
         state.aiStatus = Object.fromEntries(readyIds.map((id) => [id, 'waiting']));
       } else {
         const notReady = state.participantIds.filter((id) => !(state.readiness[id] && state.readiness[id].ok));
         if (notReady.length) {
-          return { ok: false, error: 'این مدل‌ها آماده نیستند: ' + notReady.map(adapterName).join('، ') };
+          return { ok: false, error: 'err.notReady', errorParams: { names: notReady.map(adapterName).join(uiLang() === 'fa' ? '، ' : ', ') } };
         }
       }
       runDebate(); // async; progress arrives via state broadcasts
@@ -666,7 +728,7 @@ async function handlePanelMessage(msg) {
         if (state.tabs[aiId]) sendToTab(state.tabs[aiId], { type: 'council:abort' }, 3000);
       }
       state.status = 'idle';
-      log('info', null, 'مناظره توسط کاربر متوقف شد');
+      log('info', null, 'log.stoppedByUser');
       try { chrome.alarms.clear('council-keepalive'); } catch (e) {}
       saveNow();
       broadcast(true);
@@ -674,26 +736,26 @@ async function handlePanelMessage(msg) {
     }
 
     case 'council:retry': {
-      if (!state || state.status !== 'running') return { ok: false, error: 'مناظره‌ای در حال اجرا نیست' };
+      if (!state || state.status !== 'running') return { ok: false, error: 'err.notRunning' };
       const aiId = msg.aiId;
       const phaseIndex = state.currentPhase;
-      if (phaseIndex < 0) return { ok: false, error: 'دوری در حال اجرا نیست' };
+      if (phaseIndex < 0) return { ok: false, error: 'err.noPhase' };
       const scenario = getScenarioRecord(state.scenarioId);
       const phase = state.phases[phaseIndex];
       const prev = phaseIndex > 0 ? (state.answers[phaseIndex - 1] || {}) : {};
       let prompt;
       if (phase.kind === 'opening') {
-        prompt = buildOpeningPrompt(scenario, state.question);
+        prompt = buildOpeningPrompt(scenario, state.question, state.debateLang);
       } else {
         const own = (prev[aiId] && prev[aiId].text) || '';
         const others = state.participantIds
           .filter((x) => x !== aiId)
           .map((x) => ({ aiId: x, name: adapterName(x), text: (prev[x] && prev[x].text) || '' }))
           .filter((o) => o.text);
-        prompt = buildRespondPrompt(scenario, phase.respondIndex, { question: state.question, own, others });
+        prompt = buildRespondPrompt(scenario, phase.respondIndex, { question: state.question, own, others }, state.debateLang);
       }
       state.aiStatus[aiId] = 'typing';
-      log('send', aiId, 'تلاش دوباره در ' + phase.label);
+      log('send', aiId, 'log.retry', { label: phase.label });
       broadcast(true);
       const res = await safeSendToAI(aiId, prompt, phaseIndex);
       const existing = (state.answers[phaseIndex] || {})[aiId];
@@ -707,7 +769,7 @@ async function handlePanelMessage(msg) {
       if (!state) return { ok: false };
       state.aiStatus[msg.aiId] = 'skipped';
       if (state.tabs[msg.aiId]) sendToTab(state.tabs[msg.aiId], { type: 'council:abort' }, 3000);
-      log('info', msg.aiId, 'از ادامه مناظره کنار گذاشته شد');
+      log('info', msg.aiId, 'log.skipped');
       saveNow();
       broadcast(true);
       return { ok: true };
@@ -724,7 +786,7 @@ async function handlePanelMessage(msg) {
         applyAnswer(aiId, phaseIndex, { ok: !!text, text, chars: text.length, durationMs: 0, forced: true }, null);
       }
       if (tabId) sendToTab(tabId, { type: 'council:abort' }, 3000);
-      log('info', aiId, 'به صورت اجباری تمام‌شده اعلام شد');
+      log('info', aiId, 'log.forcedDone');
       saveNow();
       broadcast(true);
       return { ok: true, text };
@@ -732,7 +794,7 @@ async function handlePanelMessage(msg) {
 
     case 'council:retrySynthesis': {
       if (!state || (state.status !== 'done' && state.status !== 'error')) {
-        return { ok: false, error: 'مناظره‌ای تمام نشده است' };
+        return { ok: false, error: 'err.notFinished' };
       }
       state.status = 'running';
       await runSynthesis();
@@ -755,7 +817,7 @@ async function handlePanelMessage(msg) {
     }
 
     default:
-      return { ok: false, error: 'پیام ناشناخته: ' + msg.type };
+      return { ok: false, error: 'err.unknownMessage', errorParams: { msg: msg.type } };
   }
 }
 
