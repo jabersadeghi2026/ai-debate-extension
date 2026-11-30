@@ -25,6 +25,35 @@
  * respondTemplates.first, later respond rounds use respondTemplates.rest.
  */
 
+/* Default "output instructions" appended to every content prompt sent to
+ * the models (opening, respond, synthesis — never the vote). They tell the
+ * model to keep Persian readable when English words appear inside Persian
+ * sentences, and to answer briefly in plain text (no tables, special
+ * formatting or files) so the answer can be copied into another model.
+ * Stored per language in settings.outputInstructions; when the setting is
+ * absent the defaults below apply, when the user empties a text nothing is
+ * appended for that language. */
+const DEFAULT_OUTPUT_INSTRUCTIONS = {
+  fa: 'اگر جوابت فارسی است و کلمه یا عبارت انگلیسی داخل جمله فارسی می‌آید، آن را طوری بنویس که خوانایی متن به‌هم نریزد: کلمه انگلیسی را با فاصله از کلمات فارسی جدا کن و داخل گیومه «» بگذار؛ عدد و تاریخ را هم یکدست بنویس. جواب را کوتاه و فقط مرتبط با سوال بنویس؛ جدول، قالب‌بندی خاص، تیتر و بخش‌بندی اضافه و فایل تولید نکن؛ متن ساده بنویس تا وقتی در مدل دیگری کپی می‌شود، قابل‌استفاده باشد.',
+  en: 'If your answer is in Persian and contains English words inside Persian sentences, keep the text readable: separate each English word from the Persian words with spaces and put it in «» quotes; write numbers and dates consistently. Answer briefly and only what is relevant; no tables, no special formatting, no headings or extra sections, and no files — plain text only, so it can be copied into another model.'
+};
+
+/* Resolve the output instruction for a debate language from the stored
+ * setting ({fa, en}). A stored string wins — even an empty one (the user
+ * emptied it: append nothing). A missing language falls back to default. */
+function outputInstructionFor(lang, stored) {
+  const l = lang === 'en' ? 'en' : 'fa';
+  if (stored && typeof stored[l] === 'string') return stored[l];
+  return DEFAULT_OUTPUT_INSTRUCTIONS[l] || '';
+}
+
+/* Append an output instruction to a built prompt; empty/blank adds nothing. */
+function appendOutputInstruction(prompt, instruction) {
+  const instr = String(instruction || '').trim();
+  if (!instr) return prompt;
+  return prompt + '\n\n' + instr;
+}
+
 const DEFAULT_SCENARIOS = [
   {
     id: 'brainstorm',
@@ -253,24 +282,28 @@ function formatOthers(answers, anonymous, lang) {
     .join('\n\n');
 }
 
-function buildOpeningPrompt(scenario, question, lang) {
-  return fillTemplate(scenarioTemplate(scenario, 'openingTemplate', lang), { question });
+function buildOpeningPrompt(scenario, question, lang, outputInstruction) {
+  return appendOutputInstruction(
+    fillTemplate(scenarioTemplate(scenario, 'openingTemplate', lang), { question }),
+    outputInstruction);
 }
 
-function buildRespondPrompt(scenario, respondIndex, data, lang) {
+function buildRespondPrompt(scenario, respondIndex, data, lang, outputInstruction) {
   const l = lang === 'en' ? 'en' : 'fa';
   const tpl = respondIndex === 0
     ? scenarioRespond(scenario, 'first', l)
     : scenarioRespond(scenario, 'rest', l);
-  return fillTemplate(tpl, {
+  return appendOutputInstruction(fillTemplate(tpl, {
     question: data.question,
     own: data.own,
     others: formatOthers(data.others, !!scenario.anonymous, l)
-  });
+  }), outputInstruction);
 }
 
-function buildSynthesisPrompt(scenario, question, transcript, lang) {
-  return fillTemplate(scenarioTemplate(scenario, 'synthesisTemplate', lang), { question, transcript });
+function buildSynthesisPrompt(scenario, question, transcript, lang, outputInstruction) {
+  return appendOutputInstruction(
+    fillTemplate(scenarioTemplate(scenario, 'synthesisTemplate', lang), { question, transcript }),
+    outputInstruction);
 }
 
 /* Build the full debate transcript (for the synthesiser and for export).
@@ -355,6 +388,9 @@ function validateScenario(s) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     DEFAULT_SCENARIOS,
+    DEFAULT_OUTPUT_INSTRUCTIONS,
+    outputInstructionFor,
+    appendOutputInstruction,
     SCENARIO_LIMITS,
     BLANK_TEMPLATES,
     getBlankTemplates,

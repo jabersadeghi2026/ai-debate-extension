@@ -56,4 +56,16 @@ check(cl.input[0] === 'div.ProseMirror[contenteditable="true"]', 'other adapters
 check(A.ADAPTER_DEFAULTS.timeoutMs === 300000, 'default timeout 300s');
 check(A.ADAPTER_DEFAULTS.chunkChars === 3000, 'default chunk 3000 chars');
 
+/* v0.2.2 selector fixes (live-tested by the user). */
+const mistral = A.getAdapter('mistral');
+check(mistral.answerItem[0] === 'div.prose', 'mistral answerItem starts with div.prose');
+check(mistral.answerItem[1] === 'article', 'mistral answerItem second is article');
+check(mistral.answerItem.includes('div[class*="message"]'), 'mistral keeps generic selector as last fallback');
+const gemini = A.getAdapter('gemini');
+check(gemini.loginOut.length === 0, 'gemini loginOut empty (accounts.google.com removed)');
+check(!gemini.loginOut.some((s) => s.includes('accounts.google.com')), 'gemini has no accounts.google.com selector');
+check(gemini.loginText.includes('Sign in'), 'gemini loginText still has Sign in');
+check(gemini.input.length > 0, 'gemini input selectors untouched');
+check(gemini.answerItem.length > 0, 'gemini answerItem selectors untouched');
+
 console.log('ADAPTERS OK —', n, 'checks');

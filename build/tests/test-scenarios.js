@@ -87,4 +87,27 @@ check(asm.length === 2, 'assumption lines extracted');
 check(S.validateScenario({}) !== null, 'empty scenario rejected');
 check(S.validateScenario({ id: 'x', name: 'y' }) !== null, 'incomplete scenario rejected');
 
+/* Output instructions (v0.2.2). */
+check(S.DEFAULT_OUTPUT_INSTRUCTIONS.fa.length > 50, 'default fa output instruction');
+check(S.DEFAULT_OUTPUT_INSTRUCTIONS.en.length > 50, 'default en output instruction');
+check(S.DEFAULT_OUTPUT_INSTRUCTIONS.fa.includes('گیومه'), 'fa instruction mentions quotes');
+check(S.DEFAULT_OUTPUT_INSTRUCTIONS.en.includes('plain text'), 'en instruction mentions plain text');
+const withInstr = S.buildOpeningPrompt(crit, Q, 'fa', S.DEFAULT_OUTPUT_INSTRUCTIONS.fa);
+check(withInstr.includes(Q), 'opening with instruction still contains question');
+check(withInstr.includes(S.DEFAULT_OUTPUT_INSTRUCTIONS.fa), 'opening appends fa instruction');
+const withoutInstr = S.buildOpeningPrompt(crit, Q, 'fa', '');
+check(!withoutInstr.includes('گیومه'), 'empty instruction appends nothing');
+check(!S.buildOpeningPrompt(crit, Q, 'fa').includes('گیومه'), 'no instruction without explicit argument (vote stays clean)');
+const respInstr = S.buildRespondPrompt(crit, 0, { question: Q, own: 'جواب خودم', others: [] }, 'fa', S.DEFAULT_OUTPUT_INSTRUCTIONS.fa);
+check(respInstr.includes(S.DEFAULT_OUTPUT_INSTRUCTIONS.fa), 'respond appends instruction');
+const synthInstr = S.buildSynthesisPrompt(crit, Q, 'متن مناظره', 'en', S.DEFAULT_OUTPUT_INSTRUCTIONS.en);
+check(synthInstr.includes(S.DEFAULT_OUTPUT_INSTRUCTIONS.en), 'synthesis appends en instruction');
+check(synthInstr.includes('متن مناظره'), 'synthesis with instruction still contains transcript');
+check(S.outputInstructionFor('fa', null) === S.DEFAULT_OUTPUT_INSTRUCTIONS.fa, 'absent setting -> default fa');
+check(S.outputInstructionFor('en', null) === S.DEFAULT_OUTPUT_INSTRUCTIONS.en, 'absent setting -> default en');
+check(S.outputInstructionFor('fa', { fa: '', en: 'x' }) === '', 'emptied fa instruction -> nothing appended');
+check(S.outputInstructionFor('fa', { fa: 'custom' }) === 'custom', 'stored custom instruction wins');
+check(S.outputInstructionFor('en', { fa: 'custom' }) === S.DEFAULT_OUTPUT_INSTRUCTIONS.en, 'missing en falls back to default');
+check(S.outputInstructionFor('en', { fa: '', en: '' }) === '', 'both emptied -> nothing');
+
 console.log('SCENARIOS OK —', n, 'checks');

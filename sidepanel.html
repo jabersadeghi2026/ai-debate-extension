@@ -148,6 +148,12 @@
     <label class="field-label" data-i18n="scenario.synthesis">متن دستور جمع‌بندی</label>
     <textarea id="scSynthesis" rows="3"></textarea>
     <p class="muted small" data-i18n="scenario.placeholders">جایگاه‌ها: {question} سوال، {own} جواب خود مدل، {others} جواب بقیه، {transcript} متن کامل مناظره.</p>
+    <label class="field-label" data-i18n="scenario.outputInstructions">دستورالعمل خروجی</label>
+    <textarea id="scOutputInstructions" rows="3"></textarea>
+    <p class="muted small" data-i18n="scenario.outputInstructionsHelp">این دستورالعمل به پرامپت‌های مناظره اضافه می‌شود (دور اول، دورهای پاسخ و جمع‌بندی)؛ به رأی‌گیری اضافه نمی‌شود. اگر خالی باشد، چیزی اضافه نمی‌شود.</p>
+    <div class="btn-row">
+      <button id="outputInstrResetBtn" class="secondary-btn" type="button" data-i18n="scenario.outputReset">بازنشانی دستورالعمل به پیش‌فرض</button>
+    </div>
     <div class="btn-row">
       <button id="scenarioSaveBtn" class="primary-btn" type="button" data-i18n="scenario.save">ذخیره</button>
       <button id="scenarioResetBtn" class="secondary-btn" type="button" data-i18n="scenario.reset">بازگشت به پیش‌فرض</button>

@@ -38,6 +38,7 @@
   let selectedAIs = ['chatgpt', 'claude', 'gemini'];
   let adapterAdvanced = false;
   let scEditLang = 'fa';
+  let outputInstrEdit = null; // working copy {fa, en} of settings.outputInstructions
   let port = null;
 
   function t(key, vars) {
@@ -113,7 +114,7 @@
     I18N.applyDocLang(uiLang);
     document.title = t('app.name');
     applyStaticTexts();
-    $('aboutHeading').textContent = t('about.heading', { name: t('app.name'), version: uiLang === 'fa' ? '۰٫۱٫۰' : '0.1.0' });
+    $('aboutHeading').textContent = t('about.heading', { name: t('app.name'), version: t('app.version') });
     $('aboutText').textContent = t('app.tagline');
     $('aboutNote').textContent = t('app.aboutNote');
     $('langFaBtn').disabled = uiLang === 'fa';
@@ -406,6 +407,27 @@
     });
   });
 
+  /* ---------- output instructions ---------- */
+
+  /* Working copy of the output instructions: the stored setting wins per
+   * language (even an empty string); a missing language uses the default. */
+  function resolvedOutputInstructions() {
+    const stored = settings.outputInstructions;
+    const out = {};
+    for (const l of ['fa', 'en']) {
+      out[l] = (stored && typeof stored[l] === 'string') ? stored[l] : DEFAULT_OUTPUT_INSTRUCTIONS[l];
+    }
+    return out;
+  }
+  function stashOutputInstrEdit() {
+    if (!outputInstrEdit) outputInstrEdit = resolvedOutputInstructions();
+    outputInstrEdit[scEditLang] = $('scOutputInstructions').value;
+  }
+  function fillOutputInstrEdit() {
+    if (!outputInstrEdit) outputInstrEdit = resolvedOutputInstructions();
+    $('scOutputInstructions').value = outputInstrEdit[scEditLang] || '';
+  }
+
   /* ---------- scenario editor ---------- */
 
   /* The editor shows one language at a time (scEditLang); the other
@@ -611,9 +633,11 @@
     const rec = readScenarioForm(id);
     const idx = scenarios.findIndex((x) => x.id === id);
     if (idx >= 0) scenarios[idx] = rec;
+    stashOutputInstrEdit();
     scEditLang = scEditLang === 'fa' ? 'en' : 'fa';
     $('scenarioLangBtn').textContent = scEditLang === 'fa' ? 'فارسی' : 'English';
     fillScenarioForm(scenarios[idx]);
+    fillOutputInstrEdit();
   });
   $('scenarioNewBtn').addEventListener('click', () => {
     const id = 'custom-' + Date.now().toString(36);
@@ -673,6 +697,10 @@
     $('scenarioMsg').textContent = res && res.ok ? t('scenario.saved') : t('scenario.errorPrefix', { error: errMsgRes(res) });
     $('scenarioMsg').hidden = false;
     if (res && res.ok) renderScenarioSelect();
+    // The output instructions live in settings, not in the scenario record.
+    stashOutputInstrEdit();
+    const res2 = await send({ type: 'council:saveSettings', settings: { outputInstructions: outputInstrEdit } });
+    if (res2 && res2.ok) settings = res2.settings;
   });
   $('scenarioResetBtn').addEventListener('click', async () => {
     const res = await send({ type: 'council:resetScenarios' });
@@ -687,6 +715,14 @@
   $('scenarioExportBtn').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(scenarios, null, 2)], { type: 'application/json;charset=utf-8' });
     downloadBlob(blob, 'scenarios.json');
+  });
+  $('outputInstrResetBtn').addEventListener('click', async () => {
+    outputInstrEdit = JSON.parse(JSON.stringify(DEFAULT_OUTPUT_INSTRUCTIONS));
+    fillOutputInstrEdit();
+    const res = await send({ type: 'council:saveSettings', settings: { outputInstructions: outputInstrEdit } });
+    if (res && res.ok) settings = res.settings;
+    $('scenarioMsg').textContent = t('scenario.resetDone');
+    $('scenarioMsg').hidden = false;
   });
   $('scenarioImportBtn').addEventListener('click', () => $('scenarioImportFile').click());
   $('scenarioImportFile').addEventListener('change', async (e) => {
@@ -837,6 +873,8 @@
 
     uiLang = settings.uiLang === 'en' ? 'en' : 'fa';
     scEditLang = uiLang;
+    outputInstrEdit = resolvedOutputInstructions();
+    fillOutputInstrEdit();
     if (state) {
       if (state.question) $('questionInput').value = state.question;
       if (state.participantIds && state.participantIds.length) selectedAIs = state.participantIds.slice();

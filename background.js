@@ -22,7 +22,7 @@ const KEY_OVERRIDES = 'adapterOverrides';
 const KEY_LAST = 'lastDebate';
 
 let state = null;
-let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui' };
+let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui', outputInstructions: null };
 let scenarioRecords = null;
 const pendingJobs = new Map(); // jobId -> { resolve, timer, aiId, phaseIndex }
 let lastBroadcastAt = 0;
@@ -127,6 +127,20 @@ async function loadScenarioRecords() {
 function adapterName(aiId) {
   const a = getAdapter(aiId);
   return a ? a.name : aiId;
+}
+
+/* Output instruction appended to content prompts (opening, respond,
+ * synthesis) in the debate language. Absent setting -> built-in default;
+ * an empty string set by the user -> nothing appended. Never used for the
+ * vote prompt (there only a number is asked for). */
+function currentOutputInstruction() {
+  const lang = (state && state.debateLang) || uiLang();
+  try {
+    if (typeof outputInstructionFor === 'function') {
+      return outputInstructionFor(lang, settings.outputInstructions);
+    }
+  } catch (e) { /* fall through */ }
+  return '';
 }
 
 function chunkText(text, size) {
@@ -369,14 +383,14 @@ async function runPhase(phaseIndex) {
   const jobs = activeIds.map(async (aiId) => {
     let prompt;
     if (phase.kind === 'opening') {
-      prompt = buildOpeningPrompt(scenario, state.question, state.debateLang);
+      prompt = buildOpeningPrompt(scenario, state.question, state.debateLang, currentOutputInstruction());
     } else {
       const own = (prev[aiId] && prev[aiId].text) || '';
       const others = activeIds
         .filter((x) => x !== aiId)
         .map((x) => ({ aiId: x, name: adapterName(x), text: (prev[x] && prev[x].text) || '' }))
         .filter((o) => o.text);
-      prompt = buildRespondPrompt(scenario, phase.respondIndex, { question: state.question, own, others }, state.debateLang);
+      prompt = buildRespondPrompt(scenario, phase.respondIndex, { question: state.question, own, others }, state.debateLang, currentOutputInstruction());
     }
     state.aiStatus[aiId] = 'typing';
     log('send', aiId, 'log.sendMessage', { label: phase.label });
@@ -504,7 +518,7 @@ async function runSynthesis() {
       I18N.t(state.debateLang, 'chunk.prefix', { i: I18N.fmtNum(i + 1, state.debateLang), n: I18N.fmtNum(chunks.length, state.debateLang) }) + '\n' + chunks[i],
       null);
   }
-  const synthPrompt = buildSynthesisPrompt(scenario, state.question, transcript, state.debateLang);
+  const synthPrompt = buildSynthesisPrompt(scenario, state.question, transcript, state.debateLang, currentOutputInstruction());
   log('send', synthId, 'log.sendSynthesis');
   const res = await safeSendToAI(synthId, synthPrompt, null);
   state.synthesis = {
@@ -745,14 +759,14 @@ async function handlePanelMessage(msg) {
       const prev = phaseIndex > 0 ? (state.answers[phaseIndex - 1] || {}) : {};
       let prompt;
       if (phase.kind === 'opening') {
-        prompt = buildOpeningPrompt(scenario, state.question, state.debateLang);
+        prompt = buildOpeningPrompt(scenario, state.question, state.debateLang, currentOutputInstruction());
       } else {
         const own = (prev[aiId] && prev[aiId].text) || '';
         const others = state.participantIds
           .filter((x) => x !== aiId)
           .map((x) => ({ aiId: x, name: adapterName(x), text: (prev[x] && prev[x].text) || '' }))
           .filter((o) => o.text);
-        prompt = buildRespondPrompt(scenario, phase.respondIndex, { question: state.question, own, others }, state.debateLang);
+        prompt = buildRespondPrompt(scenario, phase.respondIndex, { question: state.question, own, others }, state.debateLang, currentOutputInstruction());
       }
       state.aiStatus[aiId] = 'typing';
       log('send', aiId, 'log.retry', { label: phase.label });

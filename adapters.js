@@ -125,9 +125,11 @@ const AI_ADAPTERS = [
       'div.conversation-container',
       'main'
     ],
-    loginOut: [
-      'a[href*="accounts.google.com"]'
-    ],
+    /* No loginOut selector: the old a[href*="accounts.google.com"] also
+     * matches the account avatar menu when logged IN, so readiness went
+     * red for a logged-in user. Login detection now relies on loginText
+     * ("Sign in") and on the message input being present. */
+    loginOut: [],
     loginText: ['Sign in'],
     errorTexts: ['Something went wrong', 'Try again', 'limit reached']
   },
@@ -301,9 +303,9 @@ const AI_ADAPTERS = [
       'button[aria-label*="Stop"]'
     ],
     answerItem: [
-      'div[class*="message"]',
       'div.prose',
-      'article'
+      'article',
+      'div[class*="message"]'
     ],
     answerContainer: [
       'main',

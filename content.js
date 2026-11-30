@@ -77,17 +77,35 @@
     return findInputFallback();
   }
 
-  /* Last assistant answer element. Falls back to the last large text block
+  /* UI chrome that must never count as an answer: a very short text, a bare
+   * time on its own (e.g. "10:45pm", "22:45"), or a lone model/mode label
+   * ("Auto", "Fast"). Real answers are longer, multi-word texts. */
+  function isJunkAnswerText(text) {
+    const t = String(text || '').trim();
+    if (t.length < 30) return true;
+    if (!/\s/.test(t)) return true; // single token: a label, not an answer
+    if (/^\d{1,2}:\d{2}(:\d{2})?\s*([AaPp][Mm])?$/.test(t)) return true;
+    return false;
+  }
+
+  /* Last assistant answer element. First selector whose visible matches
+   * survive the junk filter wins; when every match of a selector is junk,
+   * the next selector is tried. Falls back to the last large text block
    * inside the answer container (or <main>). */
-  function findAnswerElements() {
-    if (!adapter) return [];
+  function findAnswerSelector() {
+    if (!adapter) return { elements: [], selector: null };
     for (const sel of adapter.answerItem || []) {
       let list = [];
       try { list = Array.from(document.querySelectorAll(sel)); } catch (e) { continue; }
       const visible = list.filter((el) => isVisible(el) && (el.innerText || '').trim().length > 0);
-      if (visible.length) return visible;
+      const kept = visible.filter((el) => !isJunkAnswerText(el.innerText));
+      if (kept.length) return { elements: kept, selector: sel };
     }
-    return [];
+    return { elements: [], selector: null };
+  }
+
+  function findAnswerElements() {
+    return findAnswerSelector().elements;
   }
 
   function lastAnswerText() {
@@ -257,6 +275,14 @@
       loginOut: adapter.loginOut
     };
     for (const [field, selectors] of Object.entries(groups)) {
+      // answerItem reports the FILTERED result (after the junk filter),
+      // not the raw match: a selector that only matches timestamps or
+      // model labels counts as not found.
+      if (field === 'answerItem') {
+        const hit = findAnswerSelector();
+        fields[field] = { matched: hit.selector, count: hit.elements.length };
+        continue;
+      }
       let matched = null;
       let count = 0;
       for (const sel of selectors || []) {
@@ -327,4 +353,17 @@
       if (area === 'local' && changes.adapterOverrides) loadOverrides();
     });
   } catch (e) { /* ignore */ }
+
+  /* Node export for unit tests (build/tests/test-extraction.js stubs
+   * chrome/document/window before requiring this file). _setAdapterForTest
+   * is only used by tests to inject a fake adapter. */
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      isJunkAnswerText,
+      findAnswerSelector,
+      findAnswerElements,
+      lastAnswerText,
+      _setAdapterForTest: (a) => { adapter = a; }
+    };
+  }
 })();
