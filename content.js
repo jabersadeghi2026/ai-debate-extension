@@ -172,6 +172,18 @@
     return el.innerText || el.textContent || '';
   }
 
+  /* Is the composer really empty? An editor holding only Quill's
+   * restored <p><br></p> shell, whitespace, or zero-width characters
+   * counts as empty. textContent (not innerText) is used: innerText
+   * needs layout, and trim() does not strip zero-width characters. */
+  function isInputEmpty(el) {
+    if (!el) return true;
+    let t = '';
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') t = el.value || '';
+    else t = el.textContent || '';
+    return String(t).replace(/[\s\u200B-\u200D\uFEFF\u00A0]/g, '') === '';
+  }
+
   /* Did the text actually land in the input? Some editors (Grok's
    * composer) swallow a plain value assignment, so a silent failure
    * here used to leave the debate waiting 300s for an answer to a
@@ -206,15 +218,26 @@
     try { el.value = text; return true; } catch (e) { return false; }
   }
 
+  /* Insert text into a contenteditable by replacing its current
+   * selection (select-all first, so a stale prompt is REPLACED, not
+   * appended to). Retried once after a re-focus. Rich editors own their
+   * DOM: for Quill (Gemini) the textContent fallback is FORBIDDEN — a
+   * direct DOM write corrupts Quill's internal model, after which
+   * insertText silently fails and foreign text is reverted (the v0.2.5
+   * Gemini regression). Plain editables keep the textContent fallback. */
   function setEditableText(el, text) {
-    try { if (el.focus) el.focus(); } catch (e) { /* ignore */ }
-    try {
-      const sel = (typeof window !== 'undefined' && window.getSelection) ? window.getSelection() : null;
-      if (sel && sel.selectAllChildren) sel.selectAllChildren(el);
-      if (typeof document !== 'undefined' && document.execCommand) {
-        if (document.execCommand('insertText', false, text)) return true;
-      }
-    } catch (e) { /* fall through */ }
+    const isQuill = !!(el.classList && el.classList.contains && el.classList.contains('ql-editor'));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { if (el.focus) el.focus(); } catch (e) { /* ignore */ }
+      try {
+        const sel = (typeof window !== 'undefined' && window.getSelection) ? window.getSelection() : null;
+        if (sel && sel.selectAllChildren) sel.selectAllChildren(el);
+        if (typeof document !== 'undefined' && document.execCommand) {
+          if (document.execCommand('insertText', false, text)) return true;
+        }
+      } catch (e) { /* fall through to the retry / fallback */ }
+    }
+    if (isQuill) return false;
     try {
       el.textContent = text;
       dispatchInputEvent(el);
@@ -224,7 +247,8 @@
 
   /* Set the text and verify it stuck; tries the framework-friendly
    * methods in order. Returns true only when the input really holds
-   * the text. */
+   * the text. (The contenteditable fallbacks live in setEditableText,
+   * which knows which editors must never get a direct DOM write.) */
   function setInputValueVerified(el, text) {
     if (!el) return false;
     if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
@@ -235,25 +259,23 @@
       return inputHasText(el, text);
     }
     if (setEditableText(el, text) && inputHasText(el, text)) return true;
-    try {
-      el.textContent = text;
-      dispatchInputEvent(el);
-    } catch (e) { /* ignore */ }
     return inputHasText(el, text);
   }
 
-  /* Clear a composer completely. Textarea/input: select-all + delete,
-   * then the native setter to '' with an input event (React-style
-   * editors only notice the native setter). Contenteditable: select
-   * all + delete, with a direct text wipe as a fallback for editors
-   * whose execCommand is a no-op. */
+  /* Clear a composer completely. Textarea/input: select-all + delete (a
+   * genuine user edit the framework sees), then the native setter to ''
+   * with a single input event. Never assign el.value directly: that
+   * bypasses/desyncs a controlled component's value tracker, so the
+   * next native-set insert can be silently reverted. Contenteditable:
+   * select-all + delete ONLY — rich editors (Quill) own their DOM, and
+   * wiping textContent directly corrupts their internal model (the
+   * v0.2.5 Gemini regression: the clear "succeeded", but every later
+   * insert failed silently). */
   function clearTextInput(el) {
     try { if (el.focus) el.focus(); } catch (e) { /* ignore */ }
     try { if (el.select) el.select(); } catch (e) { /* ignore */ }
     try { if (typeof document !== 'undefined' && document.execCommand) document.execCommand('delete', false, null); } catch (e) { /* ignore */ }
     setNativeValue(el, '');
-    dispatchInputEvent(el);
-    try { el.value = ''; } catch (e) { /* ignore */ }
     dispatchInputEvent(el);
   }
 
@@ -264,7 +286,6 @@
       if (sel && sel.selectAllChildren) sel.selectAllChildren(el);
     } catch (e) { /* ignore */ }
     try { if (typeof document !== 'undefined' && document.execCommand) document.execCommand('delete', false, null); } catch (e) { /* ignore */ }
-    try { el.textContent = ''; } catch (e) { /* ignore */ }
     dispatchInputEvent(el);
   }
 
@@ -278,13 +299,15 @@
   /* Clear the input and confirm it is really empty. Some sites restore
    * a draft a moment after the page loads (ChatGPT restores the previous
    * unsent draft in a fresh chat), so after each clear we wait briefly
-   * and re-check; if the text came back we clear again, up to 3 tries. */
+   * and re-check; if the text came back we clear again, up to 3 tries.
+   * The result is ADVISORY ONLY: sendPrompt never blocks on it (see
+   * there) — a composer that cannot be cleared must not stop a debate. */
   async function clearInputVerified(el) {
     if (!el) return false;
     for (let attempt = 0; attempt < 3; attempt++) {
       clearInput(el);
       await sleep(300);
-      if (String(readInputText(el) || '').trim() === '') return true;
+      if (isInputEmpty(el)) return true;
     }
     return false;
   }
@@ -344,48 +367,50 @@
     const clearFirst = !!(opts && opts.clearFirst);
     const baseline = lastAnswerText();
     const baselineCount = findAnswerElements().length;
+    const wantHead = String(text || '').trim().slice(0, 30);
 
-    // Try each candidate input until one really takes the text. When
-    // clearFirst is set (opening prompt of a new debate), the input is
-    // emptied first — a draft restored by the site itself (e.g. ChatGPT
-    // in a fresh chat) must not survive into the new debate — and the
-    // new prompt is only inserted into an input that was verified empty.
-    // A candidate that cannot be cleared is skipped, not written into.
+    // Try each candidate input until one really takes the text AND the
+    // send goes through. When clearFirst is set (opening prompt of a new
+    // debate), the composer is emptied first — a draft restored by the
+    // site itself (e.g. ChatGPT in a fresh chat) must not survive into
+    // the new debate. But clearing is BEST EFFORT ONLY: it must never
+    // block the send. If an input cannot be cleared, the new prompt is
+    // still inserted over the old text (select-all + replace in
+    // setEditableText / the native setter), and the failure is only
+    // recorded in clearFailed. v0.2.5 skipped unclearable inputs and
+    // failed the whole debate with input-not-cleared — that was the
+    // regression: a draft-restoring composer (DeepSeek) failed the clear
+    // check, so its real input was abandoned and nothing was ever sent.
+    // Likewise, an input that takes the text but whose send never
+    // confirms was the wrong input — try the next candidate instead of
+    // failing the whole debate.
     let input = null;
-    let anyCleared = false;
+    let clearFailed = false;
     for (const cand of candidates) {
-      if (clearFirst) {
-        if (!(await clearInputVerified(cand.el))) continue;
-        anyCleared = true;
+      if (clearFirst && !(await clearInputVerified(cand.el))) clearFailed = true;
+      if (!setInputValueVerified(cand.el, text)) continue;
+      let sent = clickSend();
+      if (!sent) {
+        // Many chats send on Enter when the button is hidden/disabled.
+        pressEnter(cand.el);
+        sent = true;
       }
-      if (setInputValueVerified(cand.el, text)) { input = cand; break; }
+      // Confirm the message really left the box (it cleared, or the
+      // model started generating). If it did not, fail over to the next
+      // candidate.
+      let sendConfirmed = false;
+      for (let i = 0; i < 12; i++) {
+        await sleep(250);
+        const cur = String(readInputText(cand.el) || '').trim();
+        if (!cur || cur.indexOf(wantHead) === -1 || isGenerating()) { sendConfirmed = true; break; }
+      }
+      if (sendConfirmed) { input = cand; break; }
     }
     if (!input) {
-      // The text never landed in any input: fail fast with a clear
-      // error instead of waiting for an answer that can never come.
-      if (clearFirst && !anyCleared) {
-        return { ok: false, error: 'کادر پیام خالی نشد', errorKey: 'input-not-cleared' };
-      }
-      return { ok: false, error: 'پیام ارسال نشد', errorKey: 'send-failed' };
-    }
-
-    let sent = clickSend();
-    if (!sent) {
-      // Many chats send on Enter when the button is hidden/disabled.
-      pressEnter(input.el);
-      sent = true;
-    }
-    // Confirm the message really left the box (it cleared, or the
-    // model started generating). If it did not, fail fast.
-    let sendConfirmed = false;
-    const wantHead = String(text || '').trim().slice(0, 30);
-    for (let i = 0; i < 12; i++) {
-      await sleep(250);
-      const cur = String(readInputText(input.el) || '').trim();
-      if (!cur || cur.indexOf(wantHead) === -1 || isGenerating()) { sendConfirmed = true; break; }
-    }
-    if (!sendConfirmed) {
-      return { ok: false, error: 'پیام ارسال نشد', errorKey: 'send-failed' };
+      // The text never landed in any input, or no send went through:
+      // fail fast with a clear error instead of waiting for an answer
+      // that can never come.
+      return { ok: false, error: 'پیام ارسال نشد', errorKey: 'send-failed', clearFailed };
     }
 
     const pollMs = (typeof ADAPTER_DEFAULTS !== 'undefined' ? ADAPTER_DEFAULTS.pollMs : 1000);
@@ -412,15 +437,15 @@
       }
       const changed = current && (current !== baseline || count > baselineCount);
       if (!generating && changed && stable >= stablePolls) {
-        return { ok: true, text: current, chars: current.length, durationMs: Date.now() - startedAt };
+        return { ok: true, text: current, chars: current.length, durationMs: Date.now() - startedAt, clearFailed };
       }
       await sleep(pollMs);
     }
     const finalText = lastAnswerText();
     if (finalText && finalText !== baseline) {
-      return { ok: true, text: finalText, chars: finalText.length, durationMs: Date.now() - startedAt, timedOut: true };
+      return { ok: true, text: finalText, chars: finalText.length, durationMs: Date.now() - startedAt, timedOut: true, clearFailed };
     }
-    return { ok: false, error: 'پاسخ نرسید (پایان زمان)', errorKey: 'timeout', text: finalText };
+    return { ok: false, error: 'پاسخ نرسید (پایان زمان)', errorKey: 'timeout', text: finalText, clearFailed };
   }
 
   function testSelectors() {
@@ -540,6 +565,7 @@
       findAnswerElements,
       lastAnswerText,
       readInputText,
+      isInputEmpty,
       inputHasText,
       setInputValueVerified,
       clearInput,

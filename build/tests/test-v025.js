@@ -47,13 +47,20 @@ const NEW_PROMPT = 'سوال تستی برای کاهش هزینه انرژی؟'
   };
   let selectorMap = {};
   let containerMap = {};
+  let selectedEl = null;
   global.document = {
     querySelector: (sel) => containerMap[sel] || (selectorMap[sel] && selectorMap[sel][0]) || null,
     querySelectorAll: (sel) => selectorMap[sel] || [],
     body: { innerText: '' },
-    execCommand: () => false
+    // Selection-aware execCommand (like a real browser): delete /
+    // insertText act on the element the selection currently covers.
+    execCommand: (cmd, _ui, value) => {
+      if (cmd === 'delete' && selectedEl && typeof selectedEl._deleteSelection === 'function') { selectedEl._deleteSelection(); return true; }
+      if (cmd === 'insertText' && selectedEl && typeof selectedEl._insertText === 'function') { return selectedEl._insertText(value); }
+      return false;
+    }
   };
-  global.window = { location: { hostname: 'chatgpt.com' }, getSelection: () => ({ selectAllChildren: () => {} }) };
+  global.window = { location: { hostname: 'chatgpt.com' }, getSelection: () => ({ selectAllChildren: (el) => { selectedEl = el; } }) };
   global.Event = class { constructor(type, opts) { this.type = type; this.bubbles = !!(opts && opts.bubbles); } };
   global.InputEvent = class extends global.Event { constructor(type, opts) { super(type, opts); this.inputType = opts && opts.inputType; this.data = opts && opts.data; } };
   global.KeyboardEvent = class extends global.Event { constructor(type, opts) { super(type, opts); this.key = opts && opts.key; this.code = opts && opts.code; } };
@@ -72,7 +79,11 @@ const NEW_PROMPT = 'سوال تستی برای کاهش هزینه انرژی؟'
       focus: () => {},
       select: () => {},
       dispatchEvent: (ev) => { (el._events = el._events || []).push(ev.type); return true; },
-      disabled: false
+      disabled: false,
+      _deleteSelection: () => { el.value = ''; },
+      // The site clearing its own composer on send (through its own
+      // state, not through the value setter the tests control).
+      _forceClear: () => { val = ''; }
     };
     if (o.stubborn) {
       // Setter refuses to clear: the value stays whatever it was.
@@ -111,7 +122,9 @@ const NEW_PROMPT = 'سوال تستی برای کاهش هزینه انرژی؟'
       get innerText() { return text; },
       set innerText(v) { text = v; },
       get textContent() { return text; },
-      set textContent(v) { text = v; }
+      set textContent(v) { text = v; },
+      _deleteSelection: () => { text = ''; },
+      _insertText: (v) => { text = v; return true; }
     };
   }
   function fakeEl(text) {
@@ -183,18 +196,29 @@ const NEW_PROMPT = 'سوال تستی برای کاهش هزینه انرژی؟'
   check(capturedAtSend === NEW_PROMPT, 'A5 only the new prompt was in the box at send time (stale text gone)');
   check(clicks === 1, 'A5 send button clicked once');
 
-  // A6. Input that cannot be cleared: no insert, no send, clear error.
+  // A6. Input that cannot be cleared (v0.2.6): the clear is best
+  // effort — the prompt is still inserted over the old text
+  // (select-all replace) and sent. The v0.2.5 behaviour (fail with
+  // input-not-cleared, nothing sent) was the regression.
   const stubborn = fakeTextarea({ initial: OLD_PROMPT, stubborn: true });
   clicks = 0;
-  const sendBtn6 = fakeButton(() => { clicks++; });
+  capturedAtSend = null;
+  const sendBtn6 = fakeButton(() => {
+    clicks++;
+    capturedAtSend = stubborn.value;
+    stubborn._forceClear();
+    selectorMap['div.prose'] = [fakeEl(LONG_FA)];
+  });
   selectorMap = { textarea: [stubborn], 'button[aria-label*="Send"]': [sendBtn6], 'div.prose': [] };
   containerMap = {};
   let t0 = Date.now();
   res = await C.sendPrompt(NEW_PROMPT, 'job-A6', 300000, { clearFirst: true });
-  check(res && res.ok === false && res.errorKey === 'input-not-cleared', 'A6 unclearable input fails with input-not-cleared');
-  check(clicks === 0, 'A6 nothing was sent when the input could not be cleared');
-  check(stubborn.value === OLD_PROMPT, 'A6 new prompt was not appended to the stale text');
-  check(Date.now() - t0 < 10000, 'A6 fails fast, not after the 300s timeout');
+  check(res && res.ok === true && res.text === LONG_FA, 'A6 unclearable input still sends and returns the answer');
+  check(res && res.errorKey !== 'input-not-cleared', 'A6 no input-not-cleared failure');
+  check(res && res.clearFailed === true, 'A6 the failed clear is recorded in clearFailed');
+  check(capturedAtSend === NEW_PROMPT, 'A6 only the new prompt was in the box at send time');
+  check(clicks === 1, 'A6 send button clicked once');
+  check(Date.now() - t0 < 20000, 'A6 still fast, not after the 300s timeout');
 
   // A7. Without clearFirst the old behaviour is unchanged: the prompt
   // replaces the stale text and sends.
@@ -586,8 +610,8 @@ const NEW_PROMPT = 'سوال تستی برای کاهش هزینه انرژی؟'
     'D6 errText resolves input-not-cleared in fa');
   check(I18N.errText({ error: 'کادر پیام خالی نشد' }, 'en') === 'Could not clear the message box',
     'D7 stored Persian clear error translates to en');
-  check(I18N.t('fa', 'app.version') === '۰٫۲٫۵' && I18N.t('en', 'app.version') === '0.2.5',
-    'D8 version strings are 0.2.5');
+  check(I18N.t('fa', 'app.version') === '۰٫۲٫۶' && I18N.t('en', 'app.version') === '0.2.6',
+    'D8 version strings are 0.2.6');
 
   console.log('PART D OK');
   console.log('V025 OK —', n, 'checks');

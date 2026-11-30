@@ -19,7 +19,7 @@
   var STRINGS = {
     fa: {
       'app.name': 'شورای هوش مصنوعی',
-      'app.version': '۰٫۲٫۵',
+      'app.version': '۰٫۲٫۶',
       'app.tagline': 'یک موضوع را به چند هوش مصنوعی می‌دهد، جواب‌ها را بین آن‌ها رد و بدل می‌کند تا نقد کنند، و یک هوش مصنوعی جمع‌بندی نهایی را می‌نویسد. بدون کلید API و بدون سرور؛ با اکانت‌های لاگین‌کرده خودتان در سایت هوش مصنوعی‌ها.',
       'app.aboutNote': 'نشانه‌های هر سایت بهترین تلاش بر اساس ساختار فعلی صفحه‌هاست و ممکن است با تغییر ظاهر سایت‌ها نیاز به تست و اصلاح داشته باشد.',
 
@@ -302,7 +302,7 @@
     },
     en: {
       'app.name': 'AI Council',
-      'app.version': '0.2.5',
+      'app.version': '0.2.6',
       'app.tagline': 'Give one topic to several AIs, pass their answers between them so they can challenge each other, and let one AI write the final synthesis. No API keys and no server — it uses your own logged-in accounts on the AI sites.',
       'app.aboutNote': 'Each site’s selectors are a best effort based on the current page structure; if a site changes its layout they may need testing and fixing.',
 
