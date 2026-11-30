@@ -32,7 +32,7 @@
     }
   ],
   "default_locale": "fa",
-  "description": "یک موضوع را به چند هوش مصنوعی بدهید؛ جواب‌ها را بین آن‌ها رد و بدل کنید تا نقد کنند و یک هوش مصنوعی جمع‌بندی نهایی را بنویسد. بدون کلید API و بدون سرور — با اکانت‌های لاگین‌کرده خودتان.",
+  "description": "__MSG_appDescription__",
   "host_permissions": [
     "*://*.chatgpt.com/*",
     "*://*.claude.ai/*",
@@ -51,7 +51,7 @@
     "48": "icons/icon48.png"
   },
   "manifest_version": 3,
-  "name": "شورای هوش مصنوعی",
+  "name": "__MSG_appName__",
   "permissions": [
     "tabs",
     "storage",
@@ -64,7 +64,7 @@
   "side_panel": {
     "default_path": "sidepanel.html"
   },
-  "version": "0.2.0",
+  "version": "0.2.1",
   "web_accessible_resources": [
     {
       "matches": [
