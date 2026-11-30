@@ -39,7 +39,9 @@ ChatGPT ،Claude ،Gemini ،DeepSeek ،Grok ،Perplexity ،Copilot ،Meta AI
 
 ## نصب (بدون فروشگاه کروم)
 
-فایل آماده نسخه ۰٫۲٫۴: [دانلود فایل ZIP](https://muse.ai/files/1366997223174910/1498855938977309/onezkyx2mrx8bqwiv4n96wm5/ai-debate-extension-v0.2.4.zip)
+فایل ZIP خود ریپو (آخرین نسخه main): [دانلود فایل ZIP](https://github.com/jabersadeghi2026/ai-debate-extension/archive/refs/heads/main.zip)
+
+توجه: پوشه `icons` در زیپ گیت‌هاب نیست؛ پیش از «Load unpacked» آن را به پوشه اضافه کنید.
 
 ۱. این ریپو را دانلود کنید (یا `git clone` کنید).
 ۲. در کروم به نشانی `chrome://extensions` بروید.
