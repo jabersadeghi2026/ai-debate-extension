@@ -39,6 +39,8 @@ ChatGPT ،Claude ،Gemini ،DeepSeek ،Grok ،Perplexity ،Copilot ،Meta AI
 
 ## نصب (بدون فروشگاه کروم)
 
+فایل آماده نسخه ۰٫۲٫۴: [دانلود فایل ZIP](https://muse.ai/files/1366997223174910/1498855938977309/onezkyx2mrx8bqwiv4n96wm5/ai-debate-extension-v0.2.4.zip)
+
 ۱. این ریپو را دانلود کنید (یا `git clone` کنید).
 ۲. در کروم به نشانی `chrome://extensions` بروید.
 ۳. «حالت توسعه‌دهنده» (Developer mode) را روشن کنید.
@@ -101,6 +103,10 @@ npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/
 - `build/` — ابزار ساخت (npm)؛ `node_modules` آن در گیت نیست
 
 ## نسخه
+
+۰٫۲٫۴ — اصلاح Grok (ارسال پیام)، Copilot (تست نشانه‌ها)، خروجی Word
+(زبان فارسی/انگلیسی و حذف کاراکترهای جهت)، دور پیش‌فرض ۱ برای همه
+سناریوها، حفظ انتخاب جمع‌بندی‌کننده، دکمه پنجره شناور.
 
 ۰٫۱٫۰ — نسخه اول؛ نشانه‌های سایت‌ها بهترین تلاش بر اساس ساختار فعلی
 صفحه‌هاست و نیاز به تست زنده با سایت‌های واقعی دارد.
