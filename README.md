@@ -13,6 +13,7 @@
 [![No API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)](https://github.com/jabersadeghi2026/ai-debate-extension)
 [![Free](https://img.shields.io/badge/price-free-success)](https://github.com/jabersadeghi2026/ai-debate-extension)
 [![Languages](https://img.shields.io/badge/lang-fa%20%7C%20en-orange)](https://github.com/jabersadeghi2026/ai-debate-extension)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 [🌐 English](#english) · [فارسی](#شورای-هوش-مصنوعی)
 
@@ -292,6 +293,10 @@ npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/
 ساخته شده توسط **[جابر صادقی](https://github.com/jabersadeghi2026)**
 — اگر ایده یا پیشنهادی دارید، Issue باز کنید.
 
+## 📜 مجوز
+
+این پروژه با مجوز MIT منتشر شده است؛ جزئیات در [LICENSE](LICENSE).
+
 ## 📦 نسخه
 
 ۰٫۲٫۸ — تاریخچه مناظره‌ها (۱۰ مورد آخر، با مشاهده، دانلود دوباره
@@ -339,6 +344,7 @@ Word و حذف)؛ اعلان پایان مناظره (نوتیف کروم، قا
 [![No API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)](https://github.com/jabersadeghi2026/ai-debate-extension)
 [![Free](https://img.shields.io/badge/price-free-success)](https://github.com/jabersadeghi2026/ai-debate-extension)
 [![Languages](https://img.shields.io/badge/lang-fa%20%7C%20en-orange)](https://github.com/jabersadeghi2026/ai-debate-extension)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 [🌐 فارسی](#شورای-هوش-مصنوعی) · [English](#english)
 
@@ -617,6 +623,10 @@ privacy policy: [Persian](docs/privacy-policy-fa.md) ·
 
 Built by **[Jaber Sadeghi](https://github.com/jabersadeghi2026)**.
 If you have an idea or a suggestion, open an Issue.
+
+## 📜 License
+
+This project is released under the MIT License; see [LICENSE](LICENSE).
 
 ## 📦 Versions
 
