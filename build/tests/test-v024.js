@@ -198,7 +198,7 @@ function readyState(overrides) {
   check(createdWindows.length === winBefore + 1, 'popout creates one window');
   const w = createdWindows[createdWindows.length - 1];
   check(w.type === 'popup', 'popout window is a popup, not a tab');
-  check(w.url === 'chrome-extension://test/sidepanel.html', 'popout opens the panel page');
+  check(w.url === 'chrome-extension://test/sidepanel.html?floating=1', 'popout opens the panel page in floating mode (?floating=1)');
   check(w.width === 420 && w.height === 800, 'popout window is 420x800');
   check(w.focused === true, 'popout window is focused');
 

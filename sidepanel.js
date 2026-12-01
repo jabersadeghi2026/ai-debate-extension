@@ -45,6 +45,14 @@
   let outputInstrEdit = null; // working copy {fa, en} of settings.outputInstructions
   let port = null;
 
+  /* True when this page runs inside the floating pop-out window
+   * (background.js opens it as sidepanel.html?floating=1). In the
+   * floating window the pop-out controls are hidden (CSS) and the
+   * panel must not ask to close itself. */
+  const IS_FLOATING = (function () {
+    try { return new URLSearchParams(window.location.search).has('floating'); } catch (e) { return false; }
+  })();
+
   function t(key, vars) {
     return I18N.t(uiLang, key, vars);
   }
@@ -739,11 +747,21 @@
   $('downloadLogBtn').addEventListener('click', downloadLog);
   $('logDownloadBtn').addEventListener('click', downloadLog);
   $('closeWindowsBtn').addEventListener('click', () => send({ type: 'council:closeWindows' }));
-  $('popoutBtn').addEventListener('click', async () => {
+
+  /* Pop out into the floating window (menu item and the corner button
+   * in the header do the same thing). Only one panel window may stay
+   * open: once the floating window is open, this side panel closes
+   * itself — window.close() closes the side panel. If closing fails,
+   * the floating window is still open and the panel can be closed by
+   * hand; the panel never opens a second floating window. */
+  async function requestPopout() {
     closeModal('menuModal');
     const res = await send({ type: 'council:popout' });
-    if (res && !res.ok) alert(errMsgRes(res, 'main.popoutFailed'));
-  });
+    if (!res || !res.ok) { alert(errMsgRes(res, 'main.popoutFailed')); return; }
+    try { window.close(); } catch (e) { /* panel stays; user can close it */ }
+  }
+  $('popoutBtn').addEventListener('click', requestPopout);
+  $('popoutCornerBtn').addEventListener('click', requestPopout);
   $('retrySynthBtn').addEventListener('click', async () => {
     const res = await send({ type: 'council:retrySynthesis' });
     if (res && !res.ok) alert(errMsgRes(res, 'main.retryFailed'));
@@ -977,6 +995,15 @@
   }
 
   async function init() {
+    // Single panel window: in the floating window, mark the body so
+    // the pop-out controls hide; in the side panel, close any floating
+    // window left open so this panel is the only one.
+    if (IS_FLOATING) {
+      document.body.classList.add('floating-mode');
+    } else {
+      send({ type: 'council:closeFloating' }).catch(() => {});
+    }
+
     try {
       port = chrome.runtime.connect({ name: 'council-panel' });
     } catch (e) { /* ignore */ }

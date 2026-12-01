@@ -22,8 +22,14 @@ const KEY_SCENARIOS = 'scenarios';
 const KEY_SETTINGS = 'councilSettings';
 const KEY_OVERRIDES = 'adapterOverrides';
 const KEY_LAST = 'lastDebate';
+const KEY_FLOATING = 'council:floatingWindowId';
 
 let state = null;
+/* Window id of the floating (pop-out) panel window, if open. Kept in
+ * storage as well as memory so it survives a service-worker restart.
+ * Only one panel window may exist at a time: opening the side panel
+ * closes the floating window, and popping out closes the side panel. */
+let floatingWindowId = null;
 let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui', outputInstructions: null };
 let scenarioRecords = null;
 const pendingJobs = new Map(); // jobId -> { resolve, timer, aiId, phaseIndex }
@@ -97,6 +103,33 @@ function scheduleSave() {
 
 function saveNow() {
   if (state) chrome.storage.local.set({ [KEY_STATE]: state }).catch(() => {});
+}
+
+/* ---------- floating panel window ---------- */
+
+/* Read the stored floating-window id into memory (survives worker restarts). */
+async function getStoredFloatingWindowId() {
+  if (floatingWindowId) return floatingWindowId;
+  try {
+    const res = await chrome.storage.local.get([KEY_FLOATING]);
+    if (res && res[KEY_FLOATING]) { floatingWindowId = res[KEY_FLOATING]; return floatingWindowId; }
+  } catch (e) { /* storage unavailable */ }
+  return null;
+}
+
+async function forgetFloatingWindow() {
+  floatingWindowId = null;
+  try { await chrome.storage.local.remove([KEY_FLOATING]); } catch (e) { /* ignore */ }
+}
+
+/* Close the floating panel window, if one is open, and forget its id.
+ * Removing an already-closed window throws and is ignored. */
+async function closeFloatingWindow() {
+  const id = await getStoredFloatingWindowId();
+  if (!id) return false;
+  try { await chrome.windows.remove(id); } catch (e) { /* already closed */ }
+  await forgetFloatingWindow();
+  return true;
 }
 
 function broadcast(force) {
@@ -1031,14 +1064,31 @@ async function handlePanelMessage(msg) {
 
     case 'council:popout': {
       // Open the same panel page as a standalone floating window, so the
-      // UI is not tied to a tab. The side panel keeps working as before;
-      // the window instance receives the same state broadcasts.
+      // UI is not tied to a tab. The URL carries ?floating=1 so the panel
+      // knows it runs in the floating window and hides its own pop-out
+      // controls. The side panel then closes itself (window.close() in
+      // sidepanel.js), so only one panel window stays open.
       try {
+        // If a floating window is somehow already open, close it first.
+        await closeFloatingWindow();
         const win = await chrome.windows.create({
-          url: chrome.runtime.getURL('sidepanel.html'),
+          url: chrome.runtime.getURL('sidepanel.html?floating=1'),
           type: 'popup', width: 420, height: 800, focused: true
         });
-        return { ok: true, windowId: win && win.id };
+        floatingWindowId = win && win.id;
+        try { await chrome.storage.local.set({ [KEY_FLOATING]: floatingWindowId }); } catch (e) { /* ignore */ }
+        return { ok: true, windowId: floatingWindowId };
+      } catch (e) {
+        return { ok: false, error: 'err.generic' };
+      }
+    }
+
+    case 'council:closeFloating': {
+      // Sent by the side panel when it opens: close the floating window
+      // (if any) so the side panel is the only panel window.
+      try {
+        await closeFloatingWindow();
+        return { ok: true };
       } catch (e) {
         return { ok: false, error: 'err.generic' };
       }

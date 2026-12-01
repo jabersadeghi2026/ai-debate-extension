@@ -76,6 +76,13 @@ h2 { font-size: 14px; margin: 0 0 8px; }
 .app-title { display: flex; align-items: center; gap: 8px; }
 .app-logo { flex: none; }
 
+.header-actions { display: flex; align-items: center; gap: 6px; }
+
+/* In the floating window the panel IS the pop-out, so both pop-out
+ * controls are hidden — popping out again would only duplicate it. */
+body.floating-mode #popoutCornerBtn,
+body.floating-mode #popoutBtn { display: none; }
+
 .icon-btn {
   background: var(--surface);
   border: 1px solid var(--border);
