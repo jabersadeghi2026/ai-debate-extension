@@ -1,8 +1,17 @@
-# معماری شورای هوش مصنوعی
+<div align="center">
 
-سند معماری اکستنشن کروم «شورای هوش مصنوعی» — یک موضوع را به چند هوش
-مصنوعی می‌دهد، جواب‌ها را بین آن‌ها رد و بدل می‌کند تا نقد کنند، و یک
-هوش مصنوعی جمع‌بندی نهایی را می‌نویسد. نسخه فعلی: **۰٫۲٫۷**.
+# 🏛️ معماری شورای هوش مصنوعی
+
+### سند معماری اکستنشن کروم «شورای هوش مصنوعی» — نسخه فعلی: **۰٫۲٫۸**
+
+[🌐 English](#architecture-english) · [فارسی](#معماری-شورای-هوش-مصنوعی)
+
+</div>
+
+---
+
+یک موضوع را به چند هوش مصنوعی می‌دهد، جواب‌ها را بین آن‌ها رد و بدل
+می‌کند تا نقد کنند، و یک هوش مصنوعی جمع‌بندی نهایی را می‌نویسد.
 
 این سند برای کسی نوشته شده که می‌خواهد کد را بفهمد، تغییر بدهد یا
 ادامه‌اش بدهد؛ نه برای کاربر نهایی (راهنمای نصب و استفاده در
@@ -403,7 +412,7 @@ flowchart TD
 ```sh
 cd build
 node tests/test-adapters.js
-node tests/test-v027.js
+node tests/test-v028.js
 # یا همه:
 for f in tests/test-*.js tests/smoke-docx.js; do node "$f" || exit 1; done
 ```
@@ -419,6 +428,7 @@ for f in tests/test-*.js tests/smoke-docx.js; do node "$f" || exit 1; done
 | `test-v025.js` | لیست کشویی انتخاب مدل‌ها |
 | `test-v026.js` | رگرسیون ۰٫۲٫۵: پاک کردن ورودی هرگز جلوی ارسال را نمی‌گیرد |
 | `test-v027.js` | پنجره شناور تک‌نمونه‌ای (۳۸ چک) |
+| `test-v028.js` | تاریخچه، اعلان، تست سلامت، ادامه مناظره، اصلاح خودکار نشانه‌ها، رونوشت/JSON (۸۳ چک) |
 | `smoke-docx.js` | ساخت واقعی فایل `.docx` و بررسی zip بودن آن |
 
 هر نسخه جدید یک فایل `test-vXXX.js` دارد و چک‌های نسخه در
@@ -463,3 +473,485 @@ zip -r ai-debate-extension-vX.Y.Z.zip . -x 'build/node_modules/*' 'docs/*'
 - **پنجره شناور و پنل کناری دو نمونه از یک صفحه‌اند** و وضعیت را
   با broadcast هم‌زمان می‌گیرند؛ ولی فقط یکی از آن‌ها در یک لحظه
   باز است (بخش «پنجره شناور»).
+
+---
+
+<a id="architecture-english"></a>
+
+<div align="center">
+
+# 🏛️ AI Council Architecture
+
+### Architecture of the "AI Council" Chrome extension — current version: **0.2.8**
+
+[🌐 فارسی](#معماری-شورای-هوش-مصنوعی) · [English](#architecture-english)
+
+</div>
+
+---
+
+One topic goes to several AIs, their answers pass between them so
+they challenge each other, and one AI writes the final synthesis.
+
+This document is for someone who wants to understand the code, change
+it or continue it — not for the end user (install and usage are in
+`README.md`).
+
+## Design principles
+
+- **No API key, no server.** The extension works with the user's own
+  logged-in accounts on the AI sites. No request goes to a middleman
+  server, and no data leaves the browser.
+- **Offline as far as possible.** The Word output is built with a
+  library bundled inside the extension itself. No CDN or external
+  library is loaded at run time.
+- **Classic scripts, no modules, no build tooling for the extension
+  itself.** Every `.js` file is written in classic style and loaded
+  through a `<script>` tag or `importScripts`. Shared globals
+  (`AI_ADAPTERS`, `SCENARIOS`, `I18N`) pass between them. Only the
+  Word library is bundled with esbuild (see "Build and release").
+- **Node-safe for tests.** The same files load in Node through
+  `module.exports`, so the pure logic (adapters, scenarios,
+  translations, Word output) can be tested without a browser. The
+  tests live in `build/tests/`.
+- **Selectors are best-effort.** AI sites change their layout without
+  notice, so every field has several fallback selectors, there is a
+  generic fallback too, and the user can see, test and edit every
+  selector from the settings.
+
+## Overview — three parts running
+
+```mermaid
+flowchart LR
+    Panel[Side panel\nsidepanel.js] <-->|council:* messages| BG[Service worker\nbackground.js]
+    BG <-->|council:* messages| CS[Content script\ncontent.js in each site tab]
+    CS <-->|DOM: type, click, read answer| Site[AI site\nChatGPT / Claude / ...]
+    Panel -->|Build file| Export[export.js + bundled docx]
+```
+
+| Part | Main files | Where it runs |
+|---|---|---|
+| User interface | `sidepanel.html`, `sidepanel.css`, `sidepanel.js` | Chrome side panel (and floating window) |
+| Coordinator | `background.js` | Service worker (MV3) |
+| Runner in the site | `content.js` + `adapters.js` | Inside each AI site tab |
+| Shared data and logic | `adapters.js`, `scenarios.js`, `i18n.js`, `export.js` | Everywhere (classic + Node) |
+
+**Why the sites cannot be embedded in the extension (iframe)?**
+AI sites block `iframe`. So every model opens in its own **popup
+window**, and the windows are tiled side by side so the user sees
+them at once. The live monitor in the panel shows the state of every
+model.
+
+## File map
+
+| File | Role |
+|---|---|
+| `manifest.json` | Manifest V3; service worker, side panel, content scripts (10 sites), permissions (`tabs`, `storage`, `sidePanel`, `scripting`, `downloads`, `alarms`, `windows`), icons |
+| `background.js` | The heart of the extension: debate state, readiness check, running rounds, voting, synthesis, window and tab management, log |
+| `content.js` | Running prompts on the site page: finding the input box, typing the prompt, clicking send/stop, waiting for the answer to finish and reading it |
+| `adapters.js` | The 10 sites: address, input, send/stop button, answer, login state and error texts — every field has several fallback selectors |
+| `scenarios.js` | 4 built-in scenarios + custom scenarios; building the first-round, respond-round and synthesis prompt texts; extracting the fact-check table rows |
+| `i18n.js` | Every UI string in Persian and English + translate and number-format helpers |
+| `sidepanel.html` / `sidepanel.css` / `sidepanel.js` | Main form (question, scenario, model picker, synthesiser), menu and modals (scenarios, adapters, output, log, about), live monitor, Word/print/log download |
+| `export.js` | Building the Word file (`.docx`) and the print HTML from a finished debate; Persian RTL with B Nazanin, English LTR with Calibri |
+| `print.html` / `print.js` | Print view; reads the last debate from `storage` and shows the same print HTML from `export.js` |
+| `vendor/docx.bundle.js` | The open-source `docx` library bundled with esbuild; available in the panel as `window.docxLib` |
+| `_locales/fa/messages.json`, `_locales/en/messages.json` | Extension name and description for Chrome (the manifest uses `__MSG_appName__`); panel strings live in `i18n.js`, not here |
+| `icons/` | 16, 48 and 128 pixel icons |
+| `screenshots/` | Demo screenshots for the README and the Edge store |
+| `docs/` | Persian and English privacy policy (for Edge store listing) |
+| `build/` | `package.json` and `bundle-entry.js` for building the `docx` bundle; `build/tests/` holds the Node tests |
+
+## How a debate flows
+
+1. **Start the readiness check** — the panel sends `council:start`.
+   For every selected model, the service worker opens a tab/window
+   (if not open) and asks the content script for `council:readiness`:
+   is a tab open? Logged in? Is the input box found and enabled? Is
+   there an error banner or a usage cap? The result shows as a
+   green/red checklist in the panel. A debate starts only when all
+   are green, or the user clicks "Start with ready models".
+2. **Start the debate (`council:begin`)** — the round list is built:
+   one first round (each model's independent answer) + `N` respond
+   rounds (each scenario's default, changeable per run between 1 and
+   3). In a respond round, every model gets its own answer and the
+   others' answers, and critiques or revises them.
+3. **Running each round** — the service worker builds the prompt
+   (`scenarios.js`) and hands it to each model's content script with
+   `council:send`. The content script types the text into the box,
+   clicks send, waits for the answer to finish and returns the final
+   text with `council:answer`. Progress (character count) reaches the
+   panel live with `council:progress`. A model that errors becomes
+   `error` and drops out of later rounds, unless "Retry" is clicked.
+4. **Synthesis** — when the synthesiser is `auto`, a vote happens
+   first: the last round's answers go to every participant numbered
+   (without names), and each returns the number of the best answer.
+   The winner becomes the synthesiser. When the vote fails, the
+   default synthesiser from the settings is used. The synthesiser can
+   be a model **outside the debate**; the full debate text reaches it
+   in 3000-character chunks.
+5. **End** — the finished debate is stored under the `lastDebate`
+   key in `storage`, so the Word download, print and "Download error
+   report" stay available after the panel closes.
+
+```mermaid
+flowchart TD
+    A[Question + scenario + models] --> B[Readiness check]
+    B -->|All green or start with ready ones| C[First round: independent answers]
+    C --> D[Respond rounds: critique the others' answers]
+    D --> E{Synthesiser is auto?}
+    E -->|Yes| F[Vote between participants]
+    E -->|No| G[Synthesis with the picked model]
+    F --> G
+    G --> H[Save lastDebate]
+    H --> I[Download Word / print / log]
+```
+
+## Message protocol
+
+Every message starts with `council:`.
+
+### Panel ←→ service worker (`chrome.runtime.sendMessage`)
+
+| Message | Direction | What it does |
+|---|---|---|
+| `council:getState` / `council:getSettings` / `council:getScenarios` / `council:getAdapters` | Panel ← worker | Read state, settings, scenarios and adapters (with the user's overrides) |
+| `council:saveSettings` / `council:saveScenarios` / `council:resetScenarios` | Panel → worker | Save settings and scenarios |
+| `council:saveAdapterOverrides` / `council:resetAdapterOverrides` | Panel → worker | Save/reset the user's edited selectors |
+| `council:testSelectors` | Panel → worker | Test one model's selectors on its open tab |
+| `council:start` / `council:recheck` / `council:begin` | Panel → worker | Readiness check, re-check, start the debate |
+| `council:stop` / `council:retry` / `council:skip` / `council:forceDone` | Panel → worker | Stop the debate; retry, skip or force-done for one model |
+| `council:retrySynthesis` | Panel → worker | Retry the synthesis |
+| `council:resume` | Panel → worker | Resume an interrupted debate from the round it stopped at (see "0.2.8 features") |
+| `council:getHistory` / `council:deleteHistory` | Panel → worker | Read the debate history / delete one item or all |
+| `council:testAllAdapters` | Panel → worker | Health check for all 10 models, with per-model progress |
+| `council:autoFixAdapter` | Panel → worker | Automatic selector fix for one model through live-page discovery |
+| `council:reset` | Panel → worker | "New topic": clear the state and close the debate tabs |
+| `council:closeWindows` | Panel → worker | Close the model windows |
+| `council:popout` / `council:closeFloating` | Panel → worker | Open the floating window / close it (see "Floating window") |
+| `council:state` | Worker → panel (broadcast) | Broadcast the new state to every panel instance (side panel and floating window update together) |
+| `council:healthProgress` | Worker → panel | Health check progress: each model's result as soon as it is ready |
+| `council:answer` / `council:progress` | Content → worker | A job's final answer / typing progress |
+
+### Service worker ←→ content script (`chrome.tabs.sendMessage`)
+
+| Message | What it does |
+|---|---|
+| `council:ping` | Is the content script alive, and which adapter did it detect? |
+| `council:readiness` | Logged in? Input found/enabled? Errors? |
+| `council:send` | Type the prompt, send it, wait for the answer (`{ text, jobId, timeoutMs }`) |
+| `council:clearInput` | Clear the input box before a new prompt (best-effort; never blocks sending) |
+| `council:getText` | Read the current answer (for "force done") |
+| `council:testSelectors` | Report whether each selector matched on the page |
+| `council:discoverSelectors` | Discover selectors on the live page by trial and error (for auto-fix; see "0.2.8 features") |
+| `council:abort` | Stop waiting for an answer |
+
+## State and storage
+
+The debate state lives in the service worker memory (`state`) and at
+the same time in `chrome.storage.local`, because Chrome may stop the
+service worker mid-debate. Every state mutation is saved (`saveNow`),
+and running jobs are recorded in `state.pendingJobs` so they stay
+trackable after a worker restart. "New topic" increments the
+`debateEpoch` counter so old running jobs do not write into the fresh
+state. During a debate, a one-minute alarm (`council-keepalive`) keeps
+the worker awake.
+
+| `storage.local` key | Content |
+|---|---|
+| `councilState` | The full debate state (`newState` in `background.js`: question, scenario, participants, rounds, answers, per-model state, log, error, start/end time) |
+| `councilSettings` | Settings: UI language, report language, default synthesiser, text chunk size, output instructions, report font, debate finished notification (`notifyOnDone`) |
+| `scenarios` | Scenario records (built-in + custom + user edits) |
+| `adapterOverrides` | The user's edited selectors per site |
+| `lastDebate` | The last finished debate, for Word and print |
+| `debateHistory` | Debate history: up to the last 10 debates, newest first. Every record is `{ id, debate, savedAt }`, where `debate` is the trimmed finished state (no tabs/windows/running jobs, log capped at 100 lines) |
+| `council:floatingWindowId` | The floating window id, when open |
+
+State shape (`newState`): `id` (the debate's unique id, for history),
+`status` (`idle` and the debate stages), `question`, `scenarioId`,
+`participantIds`, `synthesizer` (`auto` or a model id),
+`roundsOverride`, `debateLang`, `tabs` and `windows` (each model's
+tab/window id), `readiness`, `phases`, `currentPhase`, `answers`,
+`aiStatus` (per model: `waiting` / `typing` / `done` / `error` /
+`skipped` / `dropped`), `aiChars`, `synthesis`, `transcript`,
+`pendingJobs`, `log` (at most 500 records), `error`, `startedAt`,
+`finishedAt`.
+
+## Adapters and selectors
+
+Every adapter in `adapters.js` is one record:
+
+```js
+{
+  id: 'chatgpt', name: 'ChatGPT', host: 'chatgpt.com',
+  url: 'https://chatgpt.com/', newChatUrl: 'https://chatgpt.com/',
+  input: ['#prompt-textarea', 'textarea[data-id="root"]', /* ... */],
+  sendButton: ['button[data-testid="send-button"]', /* ... */],
+  stopButton: [/* ... */],
+  answerItem: [/* ... */], answerContainer: [/* ... */],
+  loginOut: [/* ... */], loginText: [/* ... */], errorTexts: [/* ... */]
+}
+```
+
+- Every field has **several selectors**, tried in order.
+- When no selector matches, the generic fallback steps in: the
+  largest `contenteditable` / `textarea` on the page as the input,
+  and the last large text block as the answer.
+- Site detection by hostname happens with `getAdapterForHost`.
+  `content.js` picks the adapter when the page loads and reads the
+  user's overrides from `storage` (and updates on `storage` change).
+
+**Adding a new AI:**
+1. Add a record to `AI_ADAPTERS` in `adapters.js`.
+2. Add its domain to `matches` and `host_permissions` in
+   `manifest.json`.
+3. Test the selectors with "Test selectors" in the settings, on the
+   site's open tab.
+4. Run the `build/tests/test-adapters.js` test.
+
+**When a site changes its layout:** first test the selectors from
+the "AIs and selectors" menu. A small change is fixed from the
+settings. A full site redesign needs an `adapters.js` update.
+
+## Scenarios
+
+A scenario record is plain data (JSON), so the user can edit it, save
+it and export/import it as JSON. The text fields are Persian, and the
+English version lives in the `en` sub-object (when missing, Persian
+is used).
+
+| Field | Meaning |
+|---|---|
+| `name`, `description` | Name and description |
+| `defaultRespondRounds` | Default respond-round count (1 to 3) |
+| `anonymous` | Hide the model names in critiques |
+| `outputFormat` | Synthesis output format |
+| `openingTemplate` | First-round prompt |
+| `respondTemplates.first` / `.rest` | Respond-round prompts — first round / later rounds |
+| `synthesisTemplate` | Synthesis prompt |
+
+Placeholders in the templates: `{question}` is the question, `{own}`
+is the model's own answer, `{others}` is the other answers (named or
+anonymously labelled), `{transcript}` is the full debate text for the
+synthesiser. Round model: one first round + `N` respond rounds. The
+first respond round uses `respondTemplates.first`, the rest use
+`respondTemplates.rest`. The round count of a run can change without
+changing the stored scenario.
+
+**Output instructions** (`DEFAULT_OUTPUT_INSTRUCTIONS` in
+`scenarios.js`) are added to every content prompt (first round,
+respond rounds, synthesis — not voting): readable Persian when an
+English word appears inside a Persian sentence, short answers and
+plain text without tables or formatting, so the answer can be copied
+into another model. The user can change them per language in the
+settings, or leave them empty (empty means nothing is added).
+
+## Word output and print
+
+- `export.js` builds the `.docx` file with the `docx` library: the
+  question, every model's answers round by round with the author
+  name, the "path to the conclusion", the final synthesis with its
+  author name, and an appendix. The fact-checking scenario also has
+  a claims table (true/false/unclear + source).
+- **Bilingual:** a Persian report is RTL with the B Nazanin font
+  (changeable in the settings), an English report is LTR with
+  Calibri. Latin phrases inside Persian text are written as separate
+  LTR runs with the proofing language set to `en-US`, and Persian
+  runs are `fa-IR`, so Word's spell checker checks each part in the
+  right language. No direction-control characters (U+2066/U+2069)
+  ever enter the text.
+- `print.html` / `print.js` show the same report as a printable
+  page. `print.html` is listed in the manifest's
+  `web_accessible_resources` so it can open in a tab.
+
+## Internationalisation
+
+Every UI string lives in `i18n.js` with a stable key and two values,
+`fa` and `en` (`I18N.t(lang, key, vars)`). When a key is missing in a
+language, Persian is returned; when it is missing in both, the key
+itself shows (it never crashes). The panel applies texts with
+`data-i18n` and `data-i18n-aria`. The UI language changes from the
+menu, and `document.lang/dir` change with it (RTL/LTR).
+**Adding a string:** add the key in both languages in `i18n.js` and
+use `data-i18n` in the HTML.
+
+## Floating window (0.2.7)
+
+The side panel can turn into a separate popup window with the
+"Floating window" button (in the menu and in the top corner of the
+main form, next to the menu button). Only **one** panel window can be
+open:
+
+- Popping out closes the side panel (`window.close()` in
+  `sidepanel.js` after a successful `council:popout`).
+- Opening the side panel while a floating window is open closes the
+  floating window (`council:closeFloating` at the start of the panel
+  `init`).
+- The floating window opens at `sidepanel.html?floating=1`, and the
+  panel hides both floating buttons with the `floating-mode` class on
+  `body`, so no duplicate window is created.
+- The service worker keeps the floating window id in
+  `council:floatingWindowId` so it survives a worker restart. A stale
+  id (a window the user closed with the × button) is forgotten.
+
+## 0.2.8 features
+
+### Debate history
+
+Every finished debate (successful or errored) is stored with its
+unique id in `debateHistory`, up to the last 10, newest first
+(`trimDebateForHistory` in `background.js` builds the trimmed state;
+saving the same id again — for example after "Retry synthesis" —
+replaces the record instead of duplicating it). From the "Debate
+history" menu, any item can be **viewed** (read-only: the panel shows
+that debate and the live buttons stay disabled; "Back" returns the
+live state), downloaded as **Word** again, or **deleted**. "Clear
+all" empties the history. "New topic" does not clear the history.
+
+### Debate finished notification
+
+When a debate ends (successful or errored), if the `notifyOnDone`
+setting is on (default: on, in "Output settings"), a Chrome
+notification (`chrome.notifications`, id `council-done`) arrives with
+the question. Clicking it brings the panel forward. The
+`notifications` permission in `manifest.json` exists for this, and it
+is explained in the privacy policy.
+
+### Health check for all models
+
+The "Test all models" button in the "Model health" menu checks all
+10 models one by one (`council:testAllAdapters`): for each site it
+first looks for an open tab of that site (`findTabForHost`), and when
+there is none it opens a background tab (`openAdapterTab`) that stays
+open afterwards. Then `probeAdapter` runs the same readiness check on
+that tab. Each model's result reaches the panel as soon as it is ready
+through `council:healthProgress`, and the table updates in place.
+Next to every failed model there is an "Auto-fix" button.
+
+### Resume an interrupted debate
+
+The debate state is stored in `storage`, so when Chrome closes
+mid-debate or the service worker restarts, the `running`/`error`
+state stays with its rounds and answers. The panel shows a "Resume
+interrupted debate" banner when the live state broadcasts have been
+quiet for more than 60 seconds (meaning no debate is really running).
+`council:resume` re-opens the windows of models whose tabs are gone,
+checks readiness again (fewer than 2 ready models is an error) and
+continues `runDebate({ resume: true })` from the current round.
+Models that already have a `done` answer in this round are not asked
+again (`runPhase` skips `done` answers; errored answers are retried).
+The `debateRunning` flag in the worker memory blocks two runs at
+once. Because the flag is `false` after a worker restart, resuming
+after a restart works.
+
+### Automatic selector fix
+
+When a model site changed its layout and the selector test fails, the
+"Auto-fix" button (in "AIs and selectors" and next to every failed
+model in the health check) searches the live page of that site for
+the needed selectors (`council:autoFixAdapter` in the service worker
+→ `council:discoverSelectors` in `content.js`):
+
+- **Message box:** visible editable candidates are scored — being
+  near the bottom of the page, hint text (`placeholder`/`aria-label`
+  with words like message or question), size, and the `textarea`
+  type. The best candidate becomes a stable selector with
+  `selectorFor` (in order: `data-testid`, `aria-label`, unique id,
+  unique non-generated class, parent structural selector).
+- **Send button:** buttons inside the message box form (or its
+  nearest container) whose label matches "send" or that have
+  `type=submit`.
+- **Answer messages:** first the assistant messages by role
+  (`data-message-author-role="assistant"`), then the last large text
+  block in `<main>`. The conversation container is `main`.
+- **The stop button and login selectors are never guessed:** the stop
+  button only exists while an answer is generating, so it cannot be
+  discovered from an idle page. When the user is not logged in,
+  auto-fix does not start at all and says to sign in first
+  (`err.notLoggedIn`).
+
+The discovered selectors go **first** in the stored selector list,
+and the old ones stay as fallbacks. Then a fresh test
+(`council:testSelectors`) confirms that the message box and the send
+button are now found (`verified`). Discovery lives in
+`discoverSelectors` and `selectorFor` in `content.js`, and its tests
+are in `tests/test-v028.js`.
+
+### Copy transcript and JSON download
+
+In the result section, "Copy transcript" puts the same text as the
+Word report into the clipboard as plain text (`buildTranscriptText`
+in `export.js`, with an `execCommand` fallback when the clipboard API
+is unavailable), and "Download JSON" takes the debate state without
+tabs/windows/running jobs (`trimDebateForDownload`). Both work on the
+live debate and on a debate viewed from the history.
+
+## Tests
+
+The tests are written with Node and `assert`, no browser and no
+external dependency (except `docx` for the Word output test). They run
+from the `build` folder:
+
+```sh
+cd build
+node tests/test-adapters.js
+node tests/test-v028.js
+# or all of them:
+for f in tests/test-*.js tests/smoke-docx.js; do node "$f" || exit 1; done
+```
+
+| Test file | Coverage |
+|---|---|
+| `test-adapters.js` | Adapter records and selector fallbacks (266 checks) |
+| `test-scenarios.js` | Scenario prompt building and placeholders |
+| `test-i18n.js` | Bilingual strings + building sample Persian/English `.docx` files |
+| `test-extraction.js` | Answer extraction from the DOM |
+| `test-reset.js` | "New topic" and state reset |
+| `test-v024.js` | Wrong-tab detection, content-script re-injection, floating window |
+| `test-v025.js` | Model picker dropdown |
+| `test-v026.js` | 0.2.5 regression: clearing the input never blocks sending |
+| `test-v027.js` | Single-instance floating window (38 checks) |
+| `test-v028.js` | History, notification, health check, debate resume, automatic selector fix, transcript/JSON (83 checks) |
+| `smoke-docx.js` | Building a real `.docx` file and checking it is a zip |
+
+Every new version gets a `test-vXXX.js` file, and the version checks in
+the old tests move to the new version. A live test against the real
+sites does not replace these tests. Selectors in particular are only
+confirmed by a live test on the real site.
+
+## Build and release
+
+```sh
+# Rebuild the Word library bundle (only when docx is updated)
+cd build
+npm install
+npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/docx.bundle.js
+
+# Build the install zip (from the project root; node_modules and docs are excluded)
+zip -r ai-debate-extension-vX.Y.Z.zip . -x 'build/node_modules/*' 'docs/*'
+```
+
+**Version bump checklist:**
+1. `version` in `manifest.json`.
+2. `app.version` in `i18n.js` (Persian with Persian digits, English with Latin digits).
+3. The version checks in the old tests + a new `test-vXXX.js` file.
+4. Run all tests.
+5. Push to `main` on GitHub + a new zip.
+6. Add one line to the "Versions" section in `README.md`.
+
+## Known limitations
+
+- **Selectors break.** Sites change their layout. A live test is
+  needed after every change. Gemini's send/stop/answer selectors are
+  incomplete but work through the fallbacks.
+- **Free-account caps** (Claude in particular) can stop a model
+  mid-debate. The "Retry" / "Skip" / "Force done" buttons exist for
+  this.
+- **Short-answer filter:** the junk filter in answer extraction drops
+  very short answers (under 30 characters, single-word labels). A
+  genuinely short answer may be dropped too.
+- **The service worker may stop.** The state is saved and jobs
+  continue after a restart, but there is no hundred-percent guarantee.
+- **The floating window and the side panel are two instances of one
+  page.** They receive the state together through broadcast, but only
+  one of them is open at a time (see "Floating window").

@@ -1,13 +1,47 @@
-# شورای هوش مصنوعی
+<div align="center">
 
-اکستنشن کروم برای مناظره چند هوش مصنوعی: یک موضوع را به چند هوش مصنوعی
-می‌دهید، جواب‌ها را بین آن‌ها رد و بدل می‌کنید تا یکدیگر را نقد کنند، و
-یک هوش مصنوعی جمع‌بندی نهایی را می‌نویسد.
+<img src="icons/icon128.png" width="128" alt="شورای هوش مصنوعی">
+
+# 🧠 شورای هوش مصنوعی
+
+### یک سوال، چند هوش مصنوعی، یک جوابِ بهتر.
+
+**One question. Several AIs. One better answer.**
+
+[![version](https://img.shields.io/badge/version-0.2.8-blue)](https://github.com/jabersadeghi2026/ai-debate-extension/releases)
+[![Chrome](https://img.shields.io/badge/Chrome-MV3-4285F4?logo=googlechrome&logoColor=white)](https://github.com/jabersadeghi2026/ai-debate-extension)
+[![No API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)](https://github.com/jabersadeghi2026/ai-debate-extension)
+[![Free](https://img.shields.io/badge/price-free-success)](https://github.com/jabersadeghi2026/ai-debate-extension)
+[![Languages](https://img.shields.io/badge/lang-fa%20%7C%20en-orange)](https://github.com/jabersadeghi2026/ai-debate-extension)
+
+[🌐 English](#english) · [فارسی](#شورای-هوش-مصنوعی)
+
+</div>
+
+---
+
+اکستنشن کروم برای **مناظره چند هوش مصنوعی**: یک موضوع را به چند هوش
+مصنوعی می‌دهید، جواب‌ها را بین آن‌ها رد و بدل می‌کنید تا یکدیگر را
+نقد کنند، و یک هوش مصنوعی جمع‌بندی نهایی را می‌نویسد.
 
 بدون کلید API و بدون سرور؛ با اکانت‌های لاگین‌کرده خودتان در سایت
 هوش مصنوعی‌ها کار می‌کند. همه‌چیز در مرورگر شما می‌ماند.
 
-## تصاویر
+## ✨ چرا شورای هوش مصنوعی؟
+
+- **🧠 به‌جای یک جواب، چند جواب:** ChatGPT ،Claude ،Gemini و بقیه
+  را کنار هم می‌گذارید و می‌بینید کدام استدلال قوی‌تر است.
+- **⚔️ نقد واقعی، نه تک‌جواب:** مدل‌ها جواب همدیگر را می‌خوانند،
+  نقد می‌کنند و از جواب خودشان دفاع می‌کنند — تا ضعف‌های هر جواب
+  معلوم شود.
+- **🔑 بدون کلید API، بدون هزینه:** با همان اکانت‌های رایگانی که
+  دارید کار می‌کند؛ نه سرور واسطه دارد، نه اشتراک.
+- **📝 گزارش Word کامل:** سوال، همه جواب‌ها دور به دور، مسیر رسیدن
+  به نتیجه و جمع‌بندی نهایی — آماده برای ارائه یا بایگانی.
+- **🌐 فارسی و انگلیسی:** رابط کاربری، دستورهای مناظره و گزارش
+  Word به هر دو زبان.
+
+## 📸 نگاهی به اکستنشن
 
 پنل کناری با سناریوی حقیقت‌یابی و لیست کشویی انتخاب مدل‌ها:
 
@@ -21,69 +55,89 @@
 
 ![پنجره‌های چیده‌شده ChatGPT و Claude](screenshots/tiled-windows.png)
 
-## هوش مصنوعی‌ها
+## 🚀 قابلیت‌ها
 
-ChatGPT ،Claude ،Gemini ،DeepSeek ،Grok ،Perplexity ،Copilot ،Meta AI
-،Mistral ،Qwen — در هر مناظره ۲ تا ۴ مدل انتخاب می‌شود.
+- **🕘 تاریخچه مناظره‌ها:** ۱۰ مناظره آخر نگه داشته می‌شود؛ هر
+  کدام را فقط‌خواندنی ببینید، دوباره Word بگیرید یا حذف کنید.
+- **🔔 اعلان پایان مناظره:** وقتی مناظره تمام شد، نوتیف کروم با نام
+  سوال می‌آید (از تنظیمات خروجی خاموش می‌شود).
+- **🩺 تست سلامت همه مدل‌ها:** با یک دکمه، هر ۱۰ مدل چک می‌شوند؛
+  نتیجه هر مدل همان لحظه در جدول می‌آید.
+- **🔄 ادامه مناظره نیمه‌کاره:** اگر کروم وسط مناظره بسته شود،
+  از همان دور ادامه می‌دهید؛ جواب‌های گرفته‌شده دوباره پرسیده
+  نمی‌شوند.
+- **🪄 اصلاح خودکار نشانه‌ها:** اگر سایتی ظاهرش را عوض کرده باشد،
+  اکستنشن روی صفحه زنده دنبال کادر پیام و دکمه ارسال می‌گردد و
+  خودش تنظیمات را اصلاح می‌کند.
+- **📋 کپی رونوشت و دانلود JSON:** متن کامل مناظره را کپی کنید یا
+  به صورت JSON ذخیره کنید.
+- **🪟 پنجره شناور:** پنل را از کنار مرورگر جدا کنید و شناور
+  نگه دارید؛ فقط یک پنل باز می‌ماند.
+- **✅ بررسی آماده‌بودن:** پیش از شروع، برای هر مدل چک می‌کند تب
+  باز است، لاگین کرده‌اید و کادر پیام فعال است — مناظره فقط با
+  مدل‌های آماده شروع می‌شود.
+- **🗳️ جمع‌بندی با رأی:** جمع‌بندی‌کننده را دستی انتخاب کنید یا
+  بگذارید شرکت‌کننده‌ها به بهترین جواب رأی بدهند؛ جمع‌بندی‌کننده
+  می‌تواند مدلی بیرون از مناظره هم باشد.
+- **📝 گزارش Word و چاپ:** گزارش کامل و قابل چاپ، فارسی RTL با
+  فونت B Nazanin و انگلیسی LTR با Calibri.
 
-## سناریوها
+## 🤖 هوش مصنوعی‌ها
 
-هر سناریو یک مسیر آماده برای مناظره است؛ همه تنظیمات آن
-(تعداد دورها، متن دستور هر دور، جمع‌بندی‌کننده، ناشناس یا نام‌دار
-بودن نقد، قالب خروجی) قابل مشاهده، ویرایش و ذخیره است. تعداد
-دورهای پیش‌فرض همه سناریوها ۱ است و برای هر اجرا هم می‌توان آن را
-عوض کرد.
+در هر مناظره ۲ تا ۴ مدل انتخاب می‌شود:
 
-- **بارش افکار:** برای وقتی که می‌خواهید ایده‌های متنوع و زیاد
-  داشته باشید. مدل‌ها اول بدون نقد ایده می‌دهند، بعد ایده‌ها ترکیب
-  و گسترش داده می‌شوند. مناسب شروع یک کار، نام‌گذاری، یا پیدا کردن
-  راه‌های تازه. مثال: «برای کاهش مصرف انرژی در خانه چه ایده‌هایی
-  هست؟»
-- **نقد:** برای وقتی که یک جواب دارید و می‌خواهید محک بخورد.
-  مدل‌ها اول مستقل جواب می‌دهند، بعد جواب همدیگر را نقد می‌کنند
-  و از جواب خودشان دفاع می‌کنند؛ در پایان قوی‌ترین استدلال‌ها و
-  اختلاف‌های باقی‌مانده مشخص می‌شود. مثال: «برای کاهش هزینه انرژی
-  در یک کارخانه فولاد، کدام راه بهتر است: بهینه‌سازی کوره یا نصب
-  پنل خورشیدی؟»
-- **تحلیل عمیق:** برای موضوع‌های پیچیده که یک جواب سطحی کافی
-  نیست. مدل‌ها تحلیل مستقل می‌نویسند، فرض‌های همدیگر را به چالش
-  می‌کشند و تحلیل را اصلاح می‌کنند تا گزارش نهایی آماده شود.
-  مثال: «مزایا و معایب مهاجرت به انرژی خورشیدی برای یک کارخانه
-  چیست؟»
-- **حقیقت‌یابی:** برای وقتی که می‌خواهید درستی یک ادعا را بسنجید.
-  مدل‌ها جواب را با ادعاها می‌نویسند، بعد ادعاها با جست‌وجوی وب
-  (Perplexity) راستی‌آزمایی می‌شوند و جدول ادعاها با وضعیت
-  درست / غلط / نامشخص و منبع ساخته می‌شود. مثال: «آیا مصرف روزانه
-  قهوه برای سلامت قلب ضرر دارد؟»
-- **سناریوی شخصی:** از صفر بسازید؛ همه تنظیمات سناریوها قابل
-  مشاهده، ویرایش و ذخیره است (خروجی و ورودی JSON هم دارد).
-  سناریو را می‌توان کپی کرد و نسخه تازه ساخت.
+| مدل | نقش در مناظره |
+|---|---|
+| ChatGPT | شرکت‌کننده و جمع‌بندی‌کننده |
+| Claude | شرکت‌کننده و جمع‌بندی‌کننده |
+| Gemini | شرکت‌کننده و جمع‌بندی‌کننده |
+| DeepSeek | شرکت‌کننده و جمع‌بندی‌کننده |
+| Grok | شرکت‌کننده و جمع‌بندی‌کننده |
+| Perplexity | شرکت‌کننده و **حقیقت‌یاب** (جست‌وجوی وب دارد) |
+| Copilot | شرکت‌کننده و جمع‌بندی‌کننده |
+| Meta AI | شرکت‌کننده و جمع‌بندی‌کننده |
+| Mistral (Le Chat) | شرکت‌کننده و جمع‌بندی‌کننده |
+| Qwen | شرکت‌کننده و جمع‌بندی‌کننده |
 
-جمع‌بندی‌کننده را می‌توان دستی انتخاب کرد یا خودکار گذاشت؛ در
-حالت خودکار شرکت‌کننده‌ها به بهترین جواب دور آخر رأی می‌دهند و
-برنده جمع‌بندی را می‌نویسد. جمع‌بندی‌کننده می‌تواند مدلی بیرون از
-مناظره هم باشد.
+## 🎭 سناریوها
 
-## برای چه کسانی است
+هر سناریو یک مسیر آماده برای مناظره است؛ همه تنظیمات آن (تعداد
+دورها، متن دستور هر دور، جمع‌بندی‌کننده، ناشناس یا نام‌دار بودن
+نقد، قالب خروجی) قابل مشاهده، ویرایش و ذخیره است. تعداد دورهای
+پیش‌فرض همه سناریوها ۱ است و برای هر اجرا هم می‌توان آن را عوض کرد.
 
-برای هر کسی که اکانت رایگان در سایت‌های هوش مصنوعی دارد و
-می‌خواهد به‌جای یک جواب، چند جواب را باهم بسنجد — بدون کلید API
-و بدون سرور.
+| سناریو | کی خوب است؟ | مثال |
+|---|---|---|
+| 💡 **بارش افکار** | وقتی ایده‌های متنوع و زیاد می‌خواهید | «برای کاهش مصرف انرژی در خانه چه ایده‌هایی هست؟» |
+| ⚔️ **نقد** | وقتی یک جواب دارید و می‌خواهید محک بخورد | «بهینه‌سازی کوره یا نصب پنل خورشیدی؟» |
+| 🔬 **تحلیل عمیق** | موضوع پیچیده که جواب سطحی کافی نیست | «مزایا و معایب مهاجرت به انرژی خورشیدی برای یک کارخانه چیست؟» |
+| 🔍 **حقیقت‌یابی** | وقتی می‌خواهید درستی یک ادعا را بسنجید | «آیا مصرف روزانه قهوه برای سلامت قلب ضرر دارد؟» |
+| ✏️ **سناریوی شخصی** | از صفر بسازید؛ با خروجی و ورودی JSON | سناریو را می‌توان کپی کرد و نسخه تازه ساخت |
 
-- **دانشجو و پژوهشگر:** مقایسه توضیح‌ها و دیدگاه‌ها، بررسی درستی
+جمع‌بندی‌کننده را می‌توان دستی انتخاب کرد یا خودکار گذاشت؛ در حالت
+خودکار شرکت‌کننده‌ها به بهترین جواب دور آخر رأی می‌دهند و برنده
+جمع‌بندی را می‌نویسد. جمع‌بندی‌کننده می‌تواند مدلی بیرون از مناظره
+هم باشد.
+
+## 👥 برای چه کسانی است
+
+برای هر کسی که اکانت رایگان در سایت‌های هوش مصنوعی دارد و می‌خواهد
+به‌جای یک جواب، چند جواب را باهم بسنجد — بدون کلید API و بدون سرور.
+
+- **🎓 دانشجو و پژوهشگر:** مقایسه توضیح‌ها و دیدگاه‌ها، بررسی درستی
   ادعاها، پیدا کردن ایده برای مقاله و پایان‌نامه.
-- **مهندس و متخصص فنی:** سنجیدن راه‌حل‌های فنی با هم (مثلاً
+- **🔧 مهندس و متخصص فنی:** سنجیدن راه‌حل‌های فنی با هم (مثلاً
   بهینه‌سازی کوره در برابر پنل خورشیدی)، پیدا کردن ضعف‌های یک طرح
   پیش از اجرا.
-- **مدیر و تحلیل‌گر:** گرفتن گزینه‌ها با مزایا و معایب و
+- **📊 مدیر و تحلیل‌گر:** گرفتن گزینه‌ها با مزایا و معایب و
   استدلال‌های موافق و مخالف، پیش از تصمیم‌گیری.
-- **نویسنده و تولیدکننده محتوا:** بارش افکار برای زاویه‌های تازه،
-  نقد پیش‌نویس و پیدا کردن حفره‌های استدلال.
-- **هر کاربر کنجکاو:** وقتی یک سوال دارید و می‌خواهید ببینید
-  هوش مصنوعی‌های مختلف چه جواب‌های متفاوتی می‌دهند و کدام
-  استدلال قوی‌تر است.
+- **✍️ نویسنده و تولیدکننده محتوا:** بارش افکار برای زاویه‌های
+  تازه، نقد پیش‌نویس و پیدا کردن حفره‌های استدلال.
+- **🔎 هر کاربر کنجکاو:** وقتی یک سوال دارید و می‌خواهید ببینید
+  هوش مصنوعی‌های مختلف چه جواب‌های متفاوتی می‌دهند و کدام استدلال
+  قوی‌تر است.
 
-## زبان (فارسی و انگلیسی)
+## 🌐 زبان (فارسی و انگلیسی)
 
 رابط کاربری به دو زبان فارسی و انگلیسی است؛ فارسی پیش‌فرض است و
 چیدمان فارسی راست‌به‌چپ است، انگلیسی چپ‌به‌راست.
@@ -99,7 +153,7 @@ ChatGPT ،Claude ،Gemini ،DeepSeek ،Grok ،Perplexity ،Copilot ،Meta AI
   متن‌ها» بین متن‌های فارسی و انگلیسی جابه‌جا می‌شود؛ هر دو نسخه
   در همان سناریو ذخیره می‌شوند.
 
-## نصب (بدون فروشگاه کروم)
+## ⬇️ نصب (بدون فروشگاه کروم)
 
 فایل ZIP خود ریپو (آخرین نسخه main): [دانلود فایل ZIP](https://github.com/jabersadeghi2026/ai-debate-extension/archive/refs/heads/main.zip)
 
@@ -111,7 +165,10 @@ ChatGPT ،Claude ،Gemini ،DeepSeek ،Grok ،Perplexity ،Copilot ،Meta AI
 ۶. در سایت هوش مصنوعی‌هایی که می‌خواهید شرکت کنند، با اکانت خودتان
    لاگین کنید.
 
-## استفاده
+> انتشار در فروشگاه Edge (رایگان) در راه است؛ فعلاً نصب از همین
+> ریپو انجام می‌شود.
+
+## 🚀 استفاده
 
 ۱. سوال را بنویسید، سناریو و مدل‌ها را انتخاب کنید.
 ۲. «شروع بررسی آماده‌بودن» را بزنید؛ اکستنشن برای هر مدل چک می‌کند
@@ -124,20 +181,36 @@ ChatGPT ،Claude ،Gemini ،DeepSeek ،Grok ،Perplexity ،Copilot ،Meta AI
    (سوال، جواب‌ها، مسیر رسیدن به نتیجه، جمع‌بندی، پیوست) به صورت
    فایل Word واقعی می‌سازد؛ «چاپ» هم همان گزارش را برای چاپ باز می‌کند.
 
-## نکته‌های مهم
+## 💡 نکته‌های مهم
 
 - **نشانه‌ها:** اکستنشن با نشانه‌های CSS دکمه ارسال و جواب را در
   صفحه هر سایت پیدا می‌کند. سایت‌ها گاهی ظاهرشان را عوض می‌کنند؛
   از منوی «هوش مصنوعی‌ها و نشانه‌ها» می‌توانید نشانه‌ها را تست کنید
-  و در حالت پیشرفته ویرایش کنید. تغییرهای کوچک از تنظیمات درست
-  می‌شود؛ بازطراحی کامل سایت نیاز به آپدیت کد دارد.
+  و در حالت پیشرفته ویرایش کنید. اگر تستی ناموفق بود، دکمه
+  «اصلاح خودکار» روی صفحه زنده سایت دنبال نشانه‌ها می‌گردد و خودش
+  تنظیمات را اصلاح می‌کند. تغییرهای کوچک از تنظیمات درست می‌شود؛
+  بازطراحی کامل سایت نیاز به آپدیت کد دارد.
 - **سقف اکانت رایگان:** اکانت‌های رایگان سقف دارند (به‌ویژه Claude)؛
   اگر مدلی وسط مناظره متوقف شد، از دکمه‌های «دوباره تلاش کن» یا
   «رد شو» استفاده کنید.
 - **لاگ:** منوی «لاگ فعالیت» همه قدم‌ها را با ساعت نشان می‌دهد؛
   «دانلود گزارش خطا» لاگ کامل را به صورت فایل می‌دهد.
 
-## ساخت فایل Word
+## 🆕 تازه‌ها در ۰٫۲٫۸
+
+- 🕘 **تاریخچه مناظره‌ها** — ۱۰ مناظره آخر، با مشاهده، دانلود
+  دوباره Word و حذف.
+- 🔔 **اعلان پایان مناظره** — نوتیف کروم با نام سوال؛ قابل خاموش
+  کردن از تنظیمات خروجی.
+- 🩺 **تست سلامت هر ۱۰ مدل با یک دکمه** — نتیجه هر مدل همان لحظه
+  در جدول می‌آید.
+- 🔄 **ادامه مناظره نیمه‌کاره** — بعد از بسته شدن کروم، از همان
+  دور ادامه می‌دهید.
+- 🪄 **اصلاح خودکار نشانه‌ها** — کشف با سعی و خطا روی صفحه زنده
+  سایت.
+- 📋 **کپی رونوشت و دانلود JSON** — در بخش نتیجه.
+
+## 🛠️ ساخت فایل Word
 
 فایل Word با کتابخانه متن‌باز `docx` ساخته می‌شود که داخل خود
 اکستنشن باندل شده است (`vendor/docx.bundle.js`)؛ کاملاً آفلاین و
@@ -149,7 +222,7 @@ npm install
 npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/docx.bundle.js
 ```
 
-## ساختار کد
+## 🗂️ ساختار کد
 
 - `manifest.json` — مانیفست نسخه ۳
 - `background.js` — هماهنگی مناظره (بررسی آماده‌بودن، دورها، رأی‌گیری، جمع‌بندی)
@@ -167,7 +240,59 @@ npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/
 توضیح کامل معماری، جریان مناظره، پروتکل پیام‌ها و نحوه اضافه کردن
 مدل یا سناریوی جدید در [`ARCHITECTURE.md`](ARCHITECTURE.md) است.
 
-## نسخه
+## 🤝 مشارکت
+
+این پروژه متن‌باز است و مشارکت شما آن را بهتر می‌کند:
+
+- ⭐ اگر به دردتان خورد، به ریپو **ستاره** بدهید؛ دیده شدنش به
+  بقیه هم کمک می‌کند.
+- 🐞 باگ یا ایده دارید؟ یک **Issue** باز کنید.
+- 🔧 می‌خواهید مدل یا قابلیتی اضافه کنید؟ راهنمای «اضافه کردن یک
+  هوش مصنوعی جدید» در [`ARCHITECTURE.md`](ARCHITECTURE.md) است؛
+  Pull Request بفرستید.
+- 🌐 ترجمه یا بهبود متن‌ها هم مشارکت است.
+
+## ❓ پرسش‌های رایج
+
+**آیا به کلید API نیاز دارد؟**
+نه. اکستنشن با اکانت‌های لاگین‌کرده خودتان در سایت هوش مصنوعی‌ها
+کار می‌کند؛ هیچ کلید API و هیچ سرور واسطه‌ای در کار نیست.
+
+**آیا رایگان است؟**
+بله، کاملاً رایگان؛ هم خود اکستنشن، هم استفاده از آن با اکانت‌های
+رایگان سایت‌ها.
+
+**اگر سایتی ظاهرش را عوض کرد چه می‌شود؟**
+اول «تست نشانه‌ها» را بزنید؛ اگر ناموفق بود، «اصلاح خودکار» روی
+صفحه زنده سایت دنبال نشانه‌های تازه می‌گردد و تنظیمات را اصلاح
+می‌کند.
+
+**مناظره نیمه‌کاره چه می‌شود؟**
+اگر کروم بسته شود یا ورکر دوباره راه بیفتد، بنر «ادامه مناظره
+نیمه‌کاره» می‌آید و مناظره از همان دور ادامه پیدا می‌کند.
+
+**چرا جواب یک مدل کوتاه یا خالی است؟**
+ممکن است سقف اکانت رایگان تمام شده باشد یا نشانه جواب آن سایت
+عوض شده باشد؛ «دوباره تلاش کن» یا «اصلاح خودکار» را امتحان کنید.
+
+**در فروشگاه کروم هست؟**
+نه؛ فروشگاه کروم ثبت‌نام پولی می‌خواهد. انتشار در فروشگاه Edge
+(رایگان) در راه است.
+
+## 🔒 حریم خصوصی
+
+هیچ سروری در کار نیست و هیچ داده‌ای از مرورگر شما خارج نمی‌شود؛
+مناظره‌ها، تنظیمات و تاریخچه فقط در `chrome.storage.local` خودتان
+ذخیره می‌شوند. متن کامل سیاست حریم خصوصی:
+[فارسی](docs/privacy-policy-fa.md) ·
+[English](docs/privacy-policy.md).
+
+## 👤 سازنده
+
+ساخته شده توسط **[جابر صادقی](https://github.com/jabersadeghi2026)**
+— اگر ایده یا پیشنهادی دارید، Issue باز کنید.
+
+## 📦 نسخه
 
 ۰٫۲٫۸ — تاریخچه مناظره‌ها (۱۰ مورد آخر، با مشاهده، دانلود دوباره
 Word و حذف)؛ اعلان پایان مناظره (نوتیف کروم، قابل خاموش کردن از
@@ -197,35 +322,318 @@ Word و حذف)؛ اعلان پایان مناظره (نوتیف کروم، قا
 ۰٫۱٫۰ — نسخه اول؛ نشانه‌های سایت‌ها بهترین تلاش بر اساس ساختار فعلی
 صفحه‌هاست و نیاز به تست زنده با سایت‌های واقعی دارد.
 
-## English
+---
 
-A Chrome extension for multi-AI debates: give one topic to several
-AIs, pass their answers between them so they challenge each other,
-and let one AI write the final synthesis. No API key, no server — it
-uses your own logged-in accounts on the AI websites, and everything
-stays in your browser.
+<a id="english"></a>
 
-**Scenarios:** Brainstorming (diverse ideas, then combine),
-Critique (independent answers, challenge rounds, strongest
-arguments and remaining disagreements), Deep analysis (challenge
-assumptions, revise), and Fact-checking (claims verified with web
-search, with a claim table). You can also build custom scenarios,
-and the synthesiser can be chosen manually or by peer vote — even
-an AI that is not in the debate.
+<div align="center">
 
-**Who it is for:** students and researchers, engineers weighing
-technical options, managers deciding between alternatives, writers
-looking for fresh angles — anyone with free AI accounts who wants
-several answers compared instead of one.
+<img src="icons/icon128.png" width="128" alt="AI Council">
 
-**Bilingual:** the UI is Persian (default, RTL) and English (LTR).
-Switch from the menu (☰). In Output settings, "Debate and report
-language" chooses the language of the debate prompts, the Word
-report and the print view: same as the UI language (default),
-Persian, or English. A Persian report is RTL with the B Nazanin
-font; an English report is LTR with Calibri.
+# 🧠 AI Council
 
-**Install (without the Chrome Web Store):** download this repo,
-open `chrome://extensions`, turn on Developer mode, click
-"Load unpacked" and select this folder. Then log in on the AI sites
-you want to take part.
+### One question. Several AIs. One better answer.
+
+[![version](https://img.shields.io/badge/version-0.2.8-blue)](https://github.com/jabersadeghi2026/ai-debate-extension/releases)
+[![Chrome](https://img.shields.io/badge/Chrome-MV3-4285F4?logo=googlechrome&logoColor=white)](https://github.com/jabersadeghi2026/ai-debate-extension)
+[![No API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)](https://github.com/jabersadeghi2026/ai-debate-extension)
+[![Free](https://img.shields.io/badge/price-free-success)](https://github.com/jabersadeghi2026/ai-debate-extension)
+[![Languages](https://img.shields.io/badge/lang-fa%20%7C%20en-orange)](https://github.com/jabersadeghi2026/ai-debate-extension)
+
+[🌐 فارسی](#شورای-هوش-مصنوعی) · [English](#english)
+
+</div>
+
+---
+
+A Chrome extension for **multi-AI debates**: give one topic to several
+AIs, pass their answers between them so they challenge each other, and
+let one AI write the final synthesis.
+
+No API key, no server — it uses your own logged-in accounts on the AI
+websites, and everything stays in your browser.
+
+## ✨ Why AI Council?
+
+- **🧠 Several answers instead of one:** put ChatGPT, Claude, Gemini
+  and the rest side by side and see which argument is stronger.
+- **⚔️ Real critique, not single answers:** the models read each
+  other's answers, challenge them and defend their own — so the weak
+  spots of every answer come out.
+- **🔑 No API key, no cost:** it works with the free accounts you
+  already have. No middleman server, no subscription.
+- **📝 A complete Word report:** the question, every answer round by
+  round, the path to the conclusion and the final synthesis — ready to
+  present or file away.
+- **🌐 Persian and English:** the UI, the debate prompts and the Word
+  report are bilingual.
+
+## 📸 A look at the extension
+
+Side panel with the fact-checking scenario and the model picker:
+
+![Extension panel — fact-checking scenario and model picker](screenshots/panel-factcheck.png)
+
+Panel with the question "Knowledge or wealth?" and Gemini as the synthesiser:
+
+![Extension panel — question and synthesiser](screenshots/panel-topic.png)
+
+Tiled windows of the model sites (ChatGPT and Claude) side by side:
+
+![Tiled ChatGPT and Claude windows](screenshots/tiled-windows.png)
+
+## 🚀 Features
+
+- **🕘 Debate history:** the last 10 debates are kept. View any of
+  them read-only, download its Word report again, or delete it.
+- **🔔 Debate finished notification:** a Chrome notification with
+  the question arrives when a debate ends (switch it off in Output
+  settings).
+- **🩺 One-click health check for all models:** all 10 models are
+  probed with one button, and each result lands in the table as soon
+  as it is ready.
+- **🔄 Resume an interrupted debate:** if Chrome closes mid-debate,
+  continue from the same round. Answers already collected are not
+  asked again.
+- **🪄 Automatic selector fix:** if a site changed its layout, the
+  extension searches the live page for the message box and the send
+  button and fixes the settings itself.
+- **📋 Copy transcript and download JSON:** copy the full debate text
+  or save it as JSON.
+- **🪟 Floating window:** pop the panel out of the browser sidebar
+  and keep it floating. Only one panel stays open.
+- **✅ Readiness check:** before starting, every model is checked
+  for an open tab, a logged-in account and a working message box.
+  A debate starts only with the models that are ready.
+- **🗳️ Synthesis by vote:** pick the synthesiser by hand, or let the
+  participants vote for the best answer. The synthesiser can be a
+  model outside the debate.
+- **📝 Word report and print:** a complete, printable report — Persian
+  RTL with the B Nazanin font, English LTR with Calibri.
+
+## 🤖 The AIs
+
+Pick 2 to 4 models per debate:
+
+| Model | Role in the debate |
+|---|---|
+| ChatGPT | Participant and synthesiser |
+| Claude | Participant and synthesiser |
+| Gemini | Participant and synthesiser |
+| DeepSeek | Participant and synthesiser |
+| Grok | Participant and synthesiser |
+| Perplexity | Participant and **fact-checker** (has web search) |
+| Copilot | Participant and synthesiser |
+| Meta AI | Participant and synthesiser |
+| Mistral (Le Chat) | Participant and synthesiser |
+| Qwen | Participant and synthesiser |
+
+## 🎭 Scenarios
+
+Every scenario is a ready-made path for a debate. All of its settings
+(round count, the prompt text of each round, the synthesiser, anonymous
+or named critique, output format) are visible, editable and saved.
+The default round count is 1 for every scenario, and you can change it
+per run.
+
+| Scenario | Best for | Example |
+|---|---|---|
+| 💡 **Brainstorming** | When you want many diverse ideas | "What ideas are there to cut home energy use?" |
+| ⚔️ **Critique** | When you have one answer and want it tested | "Furnace optimisation or solar panels?" |
+| 🔬 **Deep analysis** | Complex topics where a shallow answer is not enough | "Pros and cons of solar power for a factory?" |
+| 🔍 **Fact-checking** | When you want to test whether a claim is true | "Is daily coffee bad for heart health?" |
+| ✏️ **Custom scenario** | Build from scratch, with JSON export and import | Scenarios can be duplicated to make a new one |
+
+The synthesiser can be picked by hand or left automatic. In automatic
+mode the participants vote for the best answer of the last round, and
+the winner writes the synthesis. The synthesiser can be a model
+outside the debate.
+
+## 👥 Who it is for
+
+Anyone with free accounts on AI sites who wants several answers
+compared instead of one — no API key, no server.
+
+- **🎓 Students and researchers:** compare explanations and views,
+  check claims, find ideas for papers and theses.
+- **🔧 Engineers and technical specialists:** weigh technical options
+  against each other (for example furnace optimisation versus solar
+  panels) and find the weak spots of a plan before building it.
+- **📊 Managers and analysts:** get options with pros, cons and
+  arguments for and against, before deciding.
+- **✍️ Writers and content creators:** brainstorm fresh angles,
+  critique drafts and find holes in an argument.
+- **🔎 Any curious user:** when you have a question and want to see
+  how different AIs answer it differently, and which argument is
+  stronger.
+
+## 🌐 Languages (Persian and English)
+
+The UI is bilingual, Persian (default, RTL) and English (LTR).
+
+- **Switch the UI language:** from the menu (☰ button) — فارسی /
+  English. It applies at once, without a reload, and stays saved.
+- **Debate and report language:** in "Output settings" — "Same as the
+  UI language" (default), "فارسی" or "English". The scenario prompts
+  sent to the AIs, the Word report and the print view are built in
+  that language. A Persian report is RTL with the B Nazanin font; an
+  English report is LTR with Calibri.
+- **Edit scenarios in both languages:** in the scenario editor, the
+  "Text language" button switches between the Persian and English
+  texts. Both versions are saved in the same scenario.
+
+## ⬇️ Install (without the Chrome Web Store)
+
+Repo ZIP (latest `main`): [Download the ZIP](https://github.com/jabersadeghi2026/ai-debate-extension/archive/refs/heads/main.zip)
+
+1. Download this repo (or `git clone` it).
+2. In Chrome, go to `chrome://extensions`.
+3. Turn on "Developer mode".
+4. Click "Load unpacked" and select this repo folder.
+5. Click the extension icon to open the side panel.
+6. Log in on the AI sites you want to take part, with your own accounts.
+
+> Publishing on the Edge store (free) is on its way. For now, install
+> from this repo.
+
+## 🚀 How to use
+
+1. Write your question, pick a scenario and the models.
+2. Click "Start readiness check". For every model the extension checks
+   that a tab is open, you are logged in and the message box is active.
+3. When all are green, click "Start debate". The model sites open as
+   tiled windows (2 models side by side, 3 models in three columns,
+   4 models in two rows of two) and the live monitor in the side panel
+   shows the state of every model.
+4. After the final synthesis, "Download Word" builds the complete
+   debate report (question, answers, path to the conclusion, synthesis,
+   appendix) as a real Word file. "Print" opens the same report for
+   printing.
+
+## 💡 Things to know
+
+- **Selectors:** the extension finds the send button and the answers
+  on each site with CSS selectors. Sites sometimes change their
+  layout. From the "AIs and selectors" menu you can test the selectors
+  and edit them in advanced mode. If a test fails, "Auto-fix" searches
+  the live page for the selectors and fixes the settings itself.
+  Small changes are fixed from the settings; a full site redesign
+  needs a code update.
+- **Free-account limits:** free accounts have limits (Claude in
+  particular). If a model stops mid-debate, use "Retry" or "Skip".
+- **Log:** the "Activity log" menu shows every step with its time.
+  "Download error report" gives you the full log as a file.
+
+## 🆕 What is new in 0.2.8
+
+- 🕘 **Debate history** — the last 10 debates, with view, Word
+  re-download and delete.
+- 🔔 **Debate finished notification** — a Chrome notification with
+  the question, switchable off in Output settings.
+- 🩺 **One-click health check for all 10 models** — each result lands
+  in the table as soon as it is ready.
+- 🔄 **Resume an interrupted debate** — after Chrome closes, continue
+  from the same round.
+- 🪄 **Automatic selector fix** — trial-and-error discovery on the
+  live site page.
+- 📋 **Copy transcript and download JSON** — in the result section.
+
+## 🛠️ Building the Word file
+
+The Word file is built with the open-source `docx` library, bundled
+inside the extension itself (`vendor/docx.bundle.js`). Fully offline,
+no network calls. To rebuild the bundle:
+
+```sh
+cd build
+npm install
+npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/docx.bundle.js
+```
+
+## 🗂️ Code structure
+
+- `manifest.json` — Manifest V3
+- `background.js` — debate coordination (readiness, rounds, voting, synthesis)
+- `content.js` — running prompts inside each site page
+- `adapters.js` — the selectors of each site (10 adapters)
+- `scenarios.js` — scenarios and prompt building
+- `i18n.js` — the Persian and English dictionaries (fa/en) and the
+  translate helpers; the side panel, the print page and the service
+  worker use them
+- `sidepanel.*` — the side panel (user interface)
+- `export.js` — building the Word file and the print HTML
+- `print.html` / `print.js` — the print view
+- `vendor/docx.bundle.js` — the Word library (bundled, offline)
+- `build/` — build tooling (npm); its `node_modules` are not in git
+
+The full architecture, the debate flow, the message protocol and how
+to add a model or a scenario are in
+[`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+## 🤝 Contributing
+
+This project is open source, and your contribution makes it better:
+
+- ⭐ If it helps you, **star** the repo. Being seen helps others too.
+- 🐞 Found a bug or have an idea? Open an **Issue**.
+- 🔧 Want to add a model or a feature? "Adding a new AI" in
+  [`ARCHITECTURE.md`](ARCHITECTURE.md) shows how. Send a Pull Request.
+- 🌐 Translations and text improvements count as contributions too.
+
+## ❓ FAQ
+
+**Does it need an API key?**
+No. The extension works with your own logged-in accounts on the AI
+sites. There is no API key and no middleman server.
+
+**Is it free?**
+Yes, completely free — the extension itself, and using it with the
+free accounts on the sites.
+
+**What if a site changes its layout?**
+Run "Test selectors" first. If it fails, "Auto-fix" searches the live
+page for the fresh selectors and fixes the settings.
+
+**What happens to a half-finished debate?**
+If Chrome closes or the worker restarts, a "Resume interrupted
+debate" banner appears and the debate continues from the same round.
+
+**Why is one model's answer short or empty?**
+Its free-account limit may be used up, or that site's answer selector
+may have changed. Try "Retry" or "Auto-fix".
+
+**Is it on the Chrome Web Store?**
+No. The Chrome Web Store asks for a paid registration. Publishing on
+the Edge store (free) is on its way.
+
+## 🔒 Privacy
+
+There is no server and no data leaves your browser. Debates, settings
+and history live only in your own `chrome.storage.local`. The full
+privacy policy: [Persian](docs/privacy-policy-fa.md) ·
+[English](docs/privacy-policy.md).
+
+## 👤 Creator
+
+Built by **[Jaber Sadeghi](https://github.com/jabersadeghi2026)**.
+If you have an idea or a suggestion, open an Issue.
+
+## 📦 Versions
+
+- **0.2.8** — Debate history (last 10, view / Word re-download /
+  delete); debate finished notification; one-click health check for
+  all 10 models; resume an interrupted debate; automatic selector
+  fix (trial-and-error discovery on the live page); copy transcript
+  and JSON download.
+- **0.2.7** — Floating-window button on the main form corner and
+  single-panel behaviour.
+- **0.2.6** — Fix for the 0.2.5 sending regression (clearing the input
+  never blocks sending; Quill-safe clear; next input candidate on
+  unconfirmed send).
+- **0.2.5** — Input clearing before a new topic and a multi-select
+  model dropdown showing the picked names.
+- **0.2.4** — Grok send fix, Copilot selector-test fix, Word output
+  language and direction fixes, default 1 round for all scenarios,
+  synthesiser pick kept, floating window.
+- **0.1.0** — First version. Site selectors are a best effort on the
+  current page layouts and need live testing against the real sites.
