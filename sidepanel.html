@@ -45,7 +45,7 @@
     <p id="scenarioDesc" class="muted"></p>
     <div class="row">
       <label for="roundsInput" class="field-label inline" data-i18n="main.roundsLabel">تعداد دورهای پاسخ (فقط همین اجرا)</label>
-      <input id="roundsInput" type="number" min="1" max="3" step="1" data-i18n-placeholder="main.roundsPlaceholder" placeholder="پیش‌فرض سناریو">
+      <input id="roundsInput" type="number" min="0" max="3" step="1" data-i18n-placeholder="main.roundsPlaceholder" placeholder="پیش‌فرض سناریو">
     </div>
   </section>
 
@@ -127,6 +127,7 @@
       <button id="copyTranscriptBtn" class="secondary-btn" type="button" data-i18n="main.copyTranscript">کپی رونوشت</button>
       <button id="downloadJsonBtn" class="secondary-btn" type="button" data-i18n="main.downloadJson">دانلود JSON</button>
       <button id="downloadMdBtn" class="secondary-btn" type="button" data-i18n="main.downloadMarkdown">دانلود Markdown</button>
+      <button id="downloadHtmlBtn" class="secondary-btn" type="button" data-i18n="main.downloadHtml">دانلود HTML</button>
       <button id="rerunBtn" class="secondary-btn" type="button" data-i18n="main.rerun">اجرای دوباره با مدل‌های دیگر</button>
       <button id="downloadLogBtn" class="secondary-btn" type="button" data-i18n="main.downloadLog">دانلود گزارش خطا</button>
       <button id="closeWindowsBtn" class="secondary-btn" type="button" data-i18n="main.closeWindows">بستن پنجره‌های مناظره</button>
@@ -265,6 +266,11 @@
       </label>
       <label><span data-i18n="output.answerLength">طول جواب مدل‌ها</span>
         <select id="outAnswerLength"></select>
+      </label>
+      <label class="check"><input id="outComparisonTable" type="checkbox"><span data-i18n="output.comparisonTable">جدول مقایسه در جمع‌بندی</span></label>
+      <label class="check"><input id="outAutoRetry" type="checkbox"><span data-i18n="output.autoRetry">تلاش دوباره خودکار (یک بار) وقتی مدلی خطا داد</span></label>
+      <label><span data-i18n="output.minAnswerChars">کمترین طول جواب (کاراکتر) برای شمارش به‌عنوان جواب</span>
+        <input id="outMinAnswerChars" type="number" min="0" max="200" step="1">
       </label>
       <label class="check"><input id="outNotify" type="checkbox"><span data-i18n="output.notify">اعلان پایان مناظره (نوتیف کروم وقتی مناظره تمام شد)</span></label>
     </div>

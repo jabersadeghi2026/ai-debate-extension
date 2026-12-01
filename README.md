@@ -8,7 +8,7 @@
 
 **One question. Several AIs. One better answer.**
 
-[![version](https://img.shields.io/badge/version-0.2.8-blue)](https://github.com/jabersadeghi2026/ai-debate-extension/releases)
+[![version](https://img.shields.io/badge/version-1.1.0-blue)](https://github.com/jabersadeghi2026/ai-debate-extension/releases)
 [![Chrome](https://img.shields.io/badge/Chrome-MV3-4285F4?logo=googlechrome&logoColor=white)](https://github.com/jabersadeghi2026/ai-debate-extension)
 [![No API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)](https://github.com/jabersadeghi2026/ai-debate-extension)
 [![Free](https://img.shields.io/badge/price-free-success)](https://github.com/jabersadeghi2026/ai-debate-extension)
@@ -58,6 +58,15 @@
 
 ## 🚀 قابلیت‌ها
 
+- **📄 گزارش HTML مستقل:** یک فایل HTML تکی با همان محتوای گزارش Word؛ برای فرستادن به همکارهایی که Word ندارند — مستقیم در مرورگر باز می‌شود.
+- **✏️ ویرایش دستی جواب:** اگر جواب مدلی خراب یا ناقص آمد، خودتان متنش را اصلاح کنید پیش از اینکه به جمع‌بندی‌کننده برسد؛ جواب ویرایش‌شده در گزارش‌ها مشخص است.
+- **🚫 حذف از جمع‌بندی:** جواب‌های بی‌کیفیت یک مدل را از رونوشتی که به جمع‌بندی‌کننده می‌رسد کنار بگذارید — بدون شروع دوباره مناظره.
+- **⚡ حالت فقط یک دور:** فقط جواب مستقل + جمع‌بندی، بدون دور نقد؛ برای وقتی عجله دارید یا نمی‌خواهید سقف رایگان مصرف شود (دورهای پاسخ = ۰).
+- **📊 جدول مقایسه در جمع‌بندی:** جمع‌بندی‌کننده مواضع مدل‌ها را در یک جدول مقایسه می‌کند (مدل | موضع | دلیل اصلی)؛ قابل خاموش کردن از تنظیمات خروجی.
+- **⏱️ آمار هر جواب:** مدت زمان و تعداد کاراکتر هر جواب در مانیتور زنده و در همه گزارش‌ها.
+- **🔁 تلاش دوباره خودکار:** اگر مدلی خطا داد، یک بار خودکار دوباره تلاش می‌کند (با کلید خاموش/روشن در تنظیمات خروجی).
+- **🕘 دوباره پرسیدن از تاریخچه:** سوال یک مناظره قدیمی با همان تنظیمات برگردد توی فرم، آماده شروع دوباره.
+- **🔍 آستانه فیلتر جواب‌های کوتاه:** کمترین طول جواب برای شمارش به‌عنوان جواب قابل تنظیم است (پیش‌فرض ۳۰ کاراکتر)؛ جواب واقعاً کوتاه هم گم نمی‌شود.
 - **⚡ پیش‌تنظیم‌های آماده:** چهار ترکیب آماده (تصمیم فنی، بررسی ادعا، ایده‌یابی سریع، تحلیل عمیق) با یک کلیک؛ ترکیب خودتان را هم می‌توانید ذخیره کنید.
 - **🔁 اجرای دوباره با مدل‌های دیگر:** همان سوال و سناریو، با مدل‌های دیگر — برای مقایسه مستقیم.
 - **⏸️ توقف دستی:** وسط مناظره توقف بزنید، جواب‌ها را بخوانید، بعد از همان‌جا ادامه بدهید.
@@ -307,6 +316,17 @@ npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/
 
 ## 📦 نسخه
 
+### ۱٫۱٫۰
+- **گزارش HTML مستقل** برای اشتراک‌گذاری با همکارها
+- **ویرایش دستی جواب** پیش از جمع‌بندی (با علامت «ویرایش‌شده» در گزارش)
+- **حذف یک مدل از جمع‌بندی** (جواب‌ها در گزارش کامل می‌مانند)
+- **حالت فقط یک دور** (دورهای پاسخ = ۰)
+- **جدول مقایسه** در جمع‌بندی (قابل خاموش کردن)
+- **آمار هر جواب** (زمان و کاراکتر) در مانیتور و گزارش‌ها
+- **تلاش دوباره خودکار** با سقف یک بار (پیش‌فرض خاموش)
+- **دوباره پرسیدن سوال از تاریخچه**
+- **آستانه فیلتر جواب‌های کوتاه** قابل تنظیم (پیش‌فرض ۳۰ کاراکتر)
+
 ### ۱٫۰٫۰ — نسخه اول پایدار
 - **پیش‌تنظیم‌های آماده** (۴ ترکیب آماده + ذخیره ترکیب خودتان)
 - **اجرای دوباره با مدل‌های دیگر** (همان سوال و سناریو)
@@ -357,7 +377,7 @@ Word و حذف)؛ اعلان پایان مناظره (نوتیف کروم، قا
 
 ### One question. Several AIs. One better answer.
 
-[![version](https://img.shields.io/badge/version-0.2.8-blue)](https://github.com/jabersadeghi2026/ai-debate-extension/releases)
+[![version](https://img.shields.io/badge/version-1.1.0-blue)](https://github.com/jabersadeghi2026/ai-debate-extension/releases)
 [![Chrome](https://img.shields.io/badge/Chrome-MV3-4285F4?logo=googlechrome&logoColor=white)](https://github.com/jabersadeghi2026/ai-debate-extension)
 [![No API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)](https://github.com/jabersadeghi2026/ai-debate-extension)
 [![Free](https://img.shields.io/badge/price-free-success)](https://github.com/jabersadeghi2026/ai-debate-extension)
@@ -408,6 +428,15 @@ Tiled windows of the model sites (ChatGPT and Claude) side by side:
 
 ## 🚀 Features
 
+- **📄 Standalone HTML report:** one self-contained HTML file with the same content as the Word report — for colleagues without Word; opens straight in the browser.
+- **✏️ Edit an answer by hand:** if a model's answer comes back broken or incomplete, fix the text yourself before it reaches the synthesiser; edited answers are marked in the reports.
+- **🚫 Exclude from synthesis:** drop a model's weak answers from the transcript the synthesiser sees — without restarting the debate.
+- **⚡ One-shot mode:** independent answers + synthesis only, no critique rounds — for when you are in a hurry or do not want to spend free quota (respond rounds = 0).
+- **📊 Comparison table in the synthesis:** the synthesiser compares the models' positions in a table (Model | Position | Main reason); can be turned off in Output settings.
+- **⏱️ Per-answer stats:** duration and character count of every answer, in the live monitor and in all reports.
+- **🔁 Automatic retry:** if a model errors, it is retried once automatically (toggle in Output settings).
+- **🕘 Ask again from history:** bring a past debate's question back into the form with the same setup, ready to start again.
+- **🔍 Short-answer filter threshold:** the minimum answer length that counts as an answer is adjustable (default 30 chars), so a genuinely short answer is not lost.
 - **⚡ Quick presets:** four ready-made combinations (technical decision, fact check, quick brainstorm, deep analysis) in one click — and save your own.
 - **🔁 Re-run with other models:** the same question and scenario, with different models — for a direct comparison.
 - **⏸️ Manual pause:** pause mid-debate, read the answers, then resume from the same point.
@@ -655,6 +684,17 @@ If you have an idea or a suggestion, open an Issue.
 This project is released under the MIT License; see [LICENSE](LICENSE).
 
 ## 📦 Versions
+
+### 1.1.0
+- Standalone HTML report for sharing with colleagues
+- Manual answer editing before synthesis (marked as edited in reports)
+- Exclude a model from synthesis (answers stay in the full report)
+- One-shot mode (respond rounds = 0)
+- Comparison table in the synthesis (can be turned off)
+- Per-answer stats (time and characters) in the monitor and reports
+- Automatic retry, capped at once (off by default)
+- Ask a history question again
+- Configurable short-answer filter threshold (default 30 chars)
 
 ### 1.0.0 — first stable release
 - Quick presets (4 built-ins + save your own)

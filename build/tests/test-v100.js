@@ -257,10 +257,10 @@ function check(cond, label) {
 
   /* C3. Version 1.0.0 everywhere. */
   const manifest = JSON.parse(fs.readFileSync('../manifest.json', 'utf8'));
-  check(manifest.version === '1.0.0', 'C3 manifest version is 1.0.0');
+  check(manifest.version === '1.1.0', 'C3 manifest version is 1.1.0');
   check(manifest.content_scripts[0].matches.some((m) => m.indexOf('kimi.com') >= 0), 'C3 manifest matches kimi.com');
   check(manifest.host_permissions.some((m) => m.indexOf('kimi.com') >= 0), 'C3 manifest has the kimi.com host permission');
-  check(I18N.t('fa', 'app.version') === '۱٫۰٫۰' && I18N.t('en', 'app.version') === '1.0.0', 'C3 app.version strings are 1.0.0');
+  check(I18N.t('fa', 'app.version') === '۱٫۱٫۰' && I18N.t('en', 'app.version') === '1.1.0', 'C3 app.version strings are 1.1.0');
   check(I18N.t('fa', 'main.rerun') !== 'main.rerun', 'C3 fa rerun string exists');
   check(I18N.t('en', 'preset.title') === 'Quick presets', 'C3 en preset title exists');
   check(I18N.t('fa', 'backup.title') === 'پشتیبان‌گیری و بازیابی', 'C3 fa backup title exists');

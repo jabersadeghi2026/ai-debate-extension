@@ -45,6 +45,8 @@
   let outputInstrEdit = null; // working copy {fa, en} of settings.outputInstructions
   let port = null;
   let viewingHistory = false; // the panel shows a past debate read-only
+  // Inline answer edit in progress (v1.1.0): { aiId, phaseIndex, draft }.
+  let editingAnswer = null;
   let liveState = null; // the live debate state, kept while viewing history
   let healthResults = {}; // aiId -> last health-check result
   let healthRunning = false;
@@ -339,26 +341,82 @@
       const phaseAnswers = state.answers[state.currentPhase] || {};
       const a = phaseAnswers[aiId];
       const chars = state.aiChars && state.aiChars[aiId];
-      if (a && a.text) snippet.textContent = a.text.slice(0, 220);
+      // Inline answer editor (v1.1.0): survives re-renders via the
+      // editingAnswer draft, so a state broadcast never eats the edit.
+      const editing = editingAnswer && editingAnswer.aiId === aiId &&
+        editingAnswer.phaseIndex === state.currentPhase;
+      if (editing) {
+        const ta = document.createElement('textarea');
+        ta.rows = 6;
+        ta.value = editingAnswer.draft;
+        ta.addEventListener('input', () => { editingAnswer.draft = ta.value; });
+        snippet.appendChild(ta);
+        const editBtns = document.createElement('div');
+        editBtns.className = 'mini-btns';
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.textContent = t('main.saveEdit');
+        saveBtn.addEventListener('click', async () => {
+          const res = await send({ type: 'council:editAnswer', phaseIndex: state.currentPhase, aiId, text: editingAnswer.draft });
+          if (res && res.ok) editingAnswer = null;
+        });
+        editBtns.appendChild(saveBtn);
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.textContent = t('main.cancelEdit');
+        cancelBtn.addEventListener('click', () => { editingAnswer = null; renderAll(); });
+        editBtns.appendChild(cancelBtn);
+        snippet.appendChild(editBtns);
+      } else if (a && a.text) snippet.textContent = a.text.slice(0, 220);
       else if (chars) snippet.textContent = t('main.typingChars', { chars: fmtN(chars) });
       else if (a && a.error) snippet.textContent = t('main.errorPrefix', { error: I18N.errText(a, uiLang) });
       else snippet.textContent = t('main.noSnippet');
       card.appendChild(snippet);
+      // Per-answer stats (v1.1.0): duration + character count.
+      if (a && a.text) {
+        const stats = document.createElement('div');
+        stats.className = 'muted small';
+        stats.textContent = t('report.answerStats', {
+          secs: fmtN(Math.round((a.durationMs || 0) / 1000)),
+          chars: fmtN(a.chars || a.text.length)
+        });
+        card.appendChild(stats);
+      }
+      // Excluded-from-synthesis badge (v1.1.0).
+      const excluded = state.excludedFromSynthesis && state.excludedFromSynthesis[aiId];
+      if (excluded) {
+        const badgeEl = document.createElement('div');
+        badgeEl.className = 'muted small';
+        badgeEl.textContent = t('main.excludedNote');
+        card.appendChild(badgeEl);
+      }
+      const btns = document.createElement('div');
+      btns.className = 'mini-btns';
+      const mkBtn = (labelKey, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = t(labelKey);
+        b.addEventListener('click', fn);
+        btns.appendChild(b);
+      };
       if (running) {
-        const btns = document.createElement('div');
-        btns.className = 'mini-btns';
-        const mkBtn = (labelKey, fn) => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.textContent = t(labelKey);
-          b.addEventListener('click', fn);
-          btns.appendChild(b);
-        };
         mkBtn('main.retry', () => send({ type: 'council:retry', aiId }));
         mkBtn('main.skip', () => send({ type: 'council:skip', aiId }));
         mkBtn('main.forceDone', () => send({ type: 'council:forceDone', aiId }));
-        card.appendChild(btns);
       }
+      if (!viewingHistory) {
+        // Edit the displayed (current-phase) answer by hand, and
+        // exclude/include the model in the synthesis transcript.
+        if (a && a.text && !editing) {
+          mkBtn('main.editAnswer', () => {
+            editingAnswer = { aiId, phaseIndex: state.currentPhase, draft: a.text };
+            renderAll();
+          });
+        }
+        mkBtn(excluded ? 'main.includeInSynthesis' : 'main.excludeFromSynthesis',
+          () => send({ type: 'council:excludeFromSynthesis', aiId, excluded: !excluded }));
+      }
+      if (btns.childNodes.length) card.appendChild(btns);
       list.appendChild(card);
     }
     $('stopBtn').style.display = running ? '' : 'none';
@@ -476,7 +534,7 @@
       scenario,
       question,
       participantIds: selectedAIs.slice(),
-      respondRounds: roundsVal >= 1 && roundsVal <= 3 ? roundsVal : scenario.defaultRespondRounds,
+      respondRounds: roundsVal >= 0 && roundsVal <= 3 ? roundsVal : scenario.defaultRespondRounds,
       synthesizer: $('synthSelect').value,
       lang,
       outputInstruction: outputInstructionFor(lang, settings.outputInstructions),
@@ -581,6 +639,19 @@
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     const stamp = new Date().toISOString().slice(0, 10);
     downloadBlob(blob, 'monazere-' + stamp + '.md');
+  }
+
+  /* Standalone HTML report (v1.1.0): one self-contained file for
+   * sharing with colleagues who do not have Word. */
+  function downloadHtml(debate) {
+    const exp = debateForExport(debate);
+    if (!exp || !window.CouncilExport || !window.CouncilExport.buildHtmlReport) return;
+    const html = window.CouncilExport.buildHtmlReport(exp.debate, {
+      scenario: exp.scenario, reportLang: resolveDebateLang()
+    });
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadBlob(blob, 'monazere-' + stamp + '.html');
   }
 
   /* ---------- quick presets (v1.0.0) ---------- */
@@ -906,6 +977,31 @@
     renderAll();
   }
 
+  /* Re-ask a past question (v1.1.0): load the history entry's question
+   * and setup into the form, ready to start again. */
+  function reaskFromHistory(d) {
+    if (!d) return;
+    closeModal('historyModal');
+    if (d.question) $('questionInput').value = d.question;
+    if (d.scenarioId) {
+      $('scenarioSelect').value = d.scenarioId;
+      pendingScenario = d.scenarioId;
+      updateScenarioDesc();
+    }
+    if (Array.isArray(d.participantIds) && d.participantIds.length) {
+      selectedAIs = d.participantIds.slice();
+      pendingAIs = selectedAIs.slice();
+      renderAIPicker();
+    }
+    if (d.synthesizer) {
+      $('synthSelect').value = d.synthesizer;
+      pendingSynth = d.synthesizer;
+    }
+    $('roundsInput').value = (d.roundsOverride === null || d.roundsOverride === undefined) ? '' : String(d.roundsOverride);
+    window.scrollTo(0, 0);
+    updateEstimate();
+  }
+
   async function backToLive() {
     viewingHistory = false;
     const res = await send({ type: 'council:getState' });
@@ -951,6 +1047,8 @@
       };
       mk('history.view', () => viewHistoryEntry(entry));
       mk('history.downloadWord', () => downloadDocx(entry.debate));
+      mk('history.downloadHtml', () => downloadHtml(entry.debate));
+      mk('history.reask', () => reaskFromHistory(entry.debate));
       mk('history.delete', async () => {
         const r = await send({ type: 'council:deleteHistory', id: entry.id });
         if (r && r.ok) refreshHistoryList();
@@ -1126,7 +1224,7 @@
         scenarioId: $('scenarioSelect').value,
         participantIds: selectedAIs.slice(),
         synthesizer: $('synthSelect').value,
-        roundsOverride: roundsVal >= 1 && roundsVal <= 3 ? roundsVal : null,
+        roundsOverride: roundsVal >= 0 && roundsVal <= 3 ? roundsVal : null,
         debateLang: resolveDebateLang(),
         screen: { w: window.screen.availWidth, h: window.screen.availHeight }
       }
@@ -1199,6 +1297,7 @@
   $('copyTranscriptBtn').addEventListener('click', copyTranscript);
   $('downloadJsonBtn').addEventListener('click', downloadJson);
   $('downloadMdBtn').addEventListener('click', downloadMarkdown);
+  $('downloadHtmlBtn').addEventListener('click', () => downloadHtml());
   $('rerunBtn').addEventListener('click', () => doRerun(false));
   $('printBtn').addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('print.html') });
@@ -1429,7 +1528,7 @@
         scenarioId: $('scenarioSelect').value,
         participantIds: selectedAIs.slice(),
         synthesizer: $('synthSelect').value,
-        roundsOverride: roundsVal >= 1 && roundsVal <= 3 ? roundsVal : null
+        roundsOverride: roundsVal >= 0 && roundsVal <= 3 ? roundsVal : null
       }
     });
     if (res && res.ok) {
@@ -1476,6 +1575,9 @@
       chunkChars: Math.max(1000, Math.min(8000, parseInt($('outChunk').value, 10) || 3000)),
       reportLang: $('outReportLang').value,
       answerLength: $('outAnswerLength').value,
+      comparisonTable: $('outComparisonTable').checked,
+      autoRetry: $('outAutoRetry').checked,
+      minAnswerChars: Math.max(0, Math.min(200, parseInt($('outMinAnswerChars').value, 10) || 30)),
       notifyOnDone: $('outNotify').checked
     };
     const res = await send({ type: 'council:saveSettings', settings: next });
@@ -1519,6 +1621,9 @@
       al.appendChild(opt);
     }
     al.value = settings.answerLength || 'medium';
+    $('outComparisonTable').checked = settings.comparisonTable !== false;
+    $('outAutoRetry').checked = settings.autoRetry === true;
+    $('outMinAnswerChars').value = (settings.minAnswerChars === undefined || settings.minAnswerChars === null) ? 30 : settings.minAnswerChars;
   }
 
   async function init() {

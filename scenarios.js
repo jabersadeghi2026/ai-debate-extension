@@ -94,7 +94,7 @@ function estimateDebate(opts) {
   const length = (o.length === 'short' || o.length === 'long') ? o.length : 'medium';
   const avgAnswer = LENGTH_ANSWER_CHARS[length];
   const combined = appendOutputInstruction(o.outputInstruction || '', o.lengthInstruction || '');
-  const rounds = Math.max(0, Math.min(3, o.respondRounds || (scenario && scenario.defaultRespondRounds) || 1));
+  const rounds = Math.max(0, Math.min(3, o.respondRounds == null ? ((scenario && scenario.defaultRespondRounds) || 1) : o.respondRounds));
   const perModel = {};
   let chars = 0;
   for (const id of ids) {
@@ -374,6 +374,18 @@ function buildRespondPrompt(scenario, respondIndex, data, lang, outputInstructio
   }), outputInstruction);
 }
 
+/* Comparison table in the synthesis (v1.1.0): when enabled, the
+ * synthesiser is asked to close with a table of the models' positions.
+ * Appended only to the synthesis prompt, never to the round prompts. */
+const COMPARISON_TABLE_INSTRUCTION = {
+  fa: 'در پایان جمع‌بندی، یک جدول مقایسه اضافه کن با این ستون‌ها: مدل | موضع | دلیل اصلی. برای هر مدل شرکت‌کننده یک سطر بنویس.',
+  en: 'At the end of the synthesis, add a comparison table with these columns: Model | Position | Main reason. One row per participating model.'
+};
+
+function comparisonInstructionFor(lang) {
+  return COMPARISON_TABLE_INSTRUCTION[lang === 'en' ? 'en' : 'fa'];
+}
+
 function buildSynthesisPrompt(scenario, question, transcript, lang, outputInstruction) {
   return appendOutputInstruction(
     fillTemplate(scenarioTemplate(scenario, 'synthesisTemplate', lang), { question, transcript }),
@@ -382,14 +394,16 @@ function buildSynthesisPrompt(scenario, question, transcript, lang, outputInstru
 
 /* Build the full debate transcript (for the synthesiser and for export).
  * transcript format: [phase label] «name»: text ... */
-function buildTranscript(debate) {
+function buildTranscript(debate, opts) {
   const lines = [];
   const phases = debate.phases || [];
   const answers = debate.answers || {};
+  const excluded = (opts && opts.excluded) || {};
   phases.forEach((phase, pi) => {
     lines.push('[' + phase.label + ']');
     const round = answers[pi] || {};
     for (const aiId of debate.participantIds || []) {
+      if (excluded[aiId]) continue;
       const a = round[aiId];
       if (!a || !a.text) continue;
       const name = (debate.participantNames && debate.participantNames[aiId]) || aiId;
@@ -405,8 +419,11 @@ function buildPhaseList(scenario, respondRounds, lang) {
   const l = lang === 'en' ? 'en' : 'fa';
   const opening = l === 'en' ? 'Round 1 — Independent answers' : 'دور ۱ — جواب مستقل';
   const phases = [{ id: 'opening', kind: 'opening', label: opening }];
-  const n = Math.max(SCENARIO_LIMITS.minRespondRounds,
-    Math.min(SCENARIO_LIMITS.maxRespondRounds, respondRounds || scenario.defaultRespondRounds));
+  // respondRounds 0 = one-shot: opening answers only, then the synthesis.
+  // (0 is falsy, so it must be tested with == null, not ||.)
+  const n = Math.max(0,
+    Math.min(SCENARIO_LIMITS.maxRespondRounds,
+      respondRounds == null ? scenario.defaultRespondRounds : respondRounds));
   for (let i = 0; i < n; i++) {
     const label = l === 'en'
       ? 'Round ' + (i + 2) + ' — Response and critique'
@@ -483,6 +500,8 @@ if (typeof module !== 'undefined' && module.exports) {
     buildRespondPrompt,
     buildSynthesisPrompt,
     buildTranscript,
+    COMPARISON_TABLE_INSTRUCTION,
+    comparisonInstructionFor,
     buildPhaseList,
     extractClaimRows,
     extractAssumptionLines,

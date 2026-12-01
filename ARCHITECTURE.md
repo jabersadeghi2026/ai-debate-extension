@@ -2,7 +2,7 @@
 
 # 🏛️ معماری شورای هوش مصنوعی
 
-### سند معماری اکستنشن کروم «شورای هوش مصنوعی» — نسخه فعلی: **۱٫۰٫۰**
+### سند معماری اکستنشن کروم «شورای هوش مصنوعی» — نسخه فعلی: **۱٫۱٫۰**
 
 [🌐 English](#architecture-english) · [فارسی](#معماری-شورای-هوش-مصنوعی)
 
@@ -145,6 +145,8 @@ flowchart TD
 | `council:rerun` | پنل → ورکر | اجرای دوباره با همان سوال و سناریو و مدل‌های انتخاب‌شده (بخش «قابلیت‌های ۱٫۰٫۰») |
 | `council:getPresets` / `council:savePreset` / `council:deletePreset` | پنل → ورکر | خواندن / ذخیره / حذف پیش‌تنظیم‌ها؛ پیش‌تنظیم‌های آماده حذف نمی‌شوند (بخش «قابلیت‌های ۱٫۰٫۰») |
 | `council:exportBackup` / `council:importBackup` | پنل → ورکر | خروجی / ورودی کامل پشتیبان (تنظیمات، سناریوها، نشانه‌ها، پیش‌تنظیم‌ها، تاریخچه) (بخش «قابلیت‌های ۱٫۰٫۰») |
+| `council:editAnswer` | پنل → ورکر | ویرایش دستی جواب یک مدل در دور جاری (بخش «قابلیت‌های ۱٫۱٫۰») |
+| `council:excludeFromSynthesis` | پنل → ورکر | حذف / برگرداندن یک مدل از رونوشت جمع‌بندی (بخش «قابلیت‌های ۱٫۱٫۰») |
 | `council:getHistory` / `council:deleteHistory` | پنل → ورکر | خواندن تاریخچه مناظره‌ها / حذف یک مورد یا همه |
 | `council:testAllAdapters` | پنل → ورکر | تست سلامت هر ۱۱ مدل، با پیشرفت مدل‌به‌مدل |
 | `council:autoFixAdapter` | پنل → ورکر | اصلاح خودکار نشانه‌های یک مدل با کشف روی صفحه زنده |
@@ -182,7 +184,7 @@ flowchart TD
 | کلید `storage.local` | محتوا |
 |---|---|
 | `councilState` | وضعیت کامل مناظره (`newState` در `background.js`: سوال، سناریو، شرکت‌کننده‌ها، دورها، جواب‌ها، وضعیت هر مدل، لاگ، خطا، زمان شروع/پایان) |
-| `councilSettings` | تنظیمات: زبان رابط کاربری، زبان گزارش، جمع‌بندی‌کننده پیش‌فرض، اندازه تکه‌های متن، دستورالعمل خروجی، فونت گزارش، اعلان پایان مناظره (`notifyOnDone`)، طول جواب (`answerLength`: ‏`short` / ‏`medium` / ‏`long`) |
+| `councilSettings` | تنظیمات: زبان رابط کاربری، زبان گزارش، جمع‌بندی‌کننده پیش‌فرض، اندازه تکه‌های متن، دستورالعمل خروجی، فونت گزارش، اعلان پایان مناظره (`notifyOnDone`)، طول جواب (`answerLength`: ‏`short` / ‏`medium` / ‏`long`)، جدول مقایسه در جمع‌بندی (`comparisonTable`، پیش‌فرض روشن)، تلاش دوباره خودکار (`autoRetry`، پیش‌فرض خاموش)، کمترین طول جواب (`minAnswerChars`، پیش‌فرض ۳۰) |
 | `scenarios` | رکوردهای سناریو (پیش‌فرض + سفارشی + ویرایش‌های کاربر) |
 | `adapterOverrides` | نشانه‌های ویرایش‌شده کاربر برای هر سایت |
 | `lastDebate` | مناظره تمام‌شده آخر، برای Word و چاپ |
@@ -194,7 +196,7 @@ flowchart TD
 تاریخچه)، `status` (`idle` و مراحل مناظره)،
 `question` ،`scenarioId` ،`participantIds` ،`synthesizer`
 (`auto` یا شناسه مدل)، `roundsOverride` ،`debateLang` ،`tabs` و
-`windows` (شناسه تب/پنجره هر مدل)، `readiness` ،`paused` (توقف دستی؛ حلقه اجرا بین دورها و پیش از جمع‌بندی منتظر می‌ماند) ،`phases` ،
+`windows` (شناسه تب/پنجره هر مدل)، `readiness` ،`excludedFromSynthesis` (مدل‌های حذف‌شده از رونوشت جمع‌بندی) ،`paused` (توقف دستی؛ حلقه اجرا بین دورها و پیش از جمع‌بندی منتظر می‌ماند) ،`phases` ،
 `currentPhase` ،`answers` ،`aiStatus` (به‌ازای هر مدل:
 `waiting` / `typing` / `done` / `error` / `skipped` / `dropped`)،
 `aiChars` ،`synthesis` ،`transcript` ،`pendingJobs` ،`log`
@@ -442,6 +444,44 @@ flowchart TD
 
 رکورد `kimi` در `adapters.js` (`kimi.com`، ‏`https://www.kimi.com/`) و میزبان آن در `manifest.json` (هم `content_scripts.matches` و هم `host_permissions`). نشانه‌هایش فعلاً عمومی و آزمایشی‌اند (کادر پیام `textarea`، دکمه ارسال `button[type="submit"]` و مانند آن) و تست زنده نشده‌اند؛ مسیر درست‌کردنشان دکمه «اصلاح خودکار» در تنظیمات مدل است که نشانه‌های واقعی را روی صفحه زنده کشف می‌کند. سیاست حریم خصوصی فهرست سایت‌ها را ۱۱ موردی کرده است.
 
+## قابلیت‌های ۱٫۱٫۰
+
+### گزارش HTML مستقل
+
+`buildHtmlReport` در `export.js`: همان محتوای گزارش Word و چاپ، به‌صورت یک فایل HTML تکی و خودکفا (CSS داخلی، بدون هیچ ارجاع خارجی) — برای فرستادن به همکارهایی که Word ندارند؛ در هر مرورگری باز می‌شود. دکمه «دانلود HTML» در بخش نتیجه و در هر کارت تاریخچه هست (`downloadHtml` در `sidepanel.js`، فایل `monazere-YYYY-MM-DD.html`).
+
+### ویرایش دستی جواب
+
+دکمه «ویرایش جواب» در کارت مانیتور هر مدل (`council:editAnswer`): متن جواب دور جاری را با یک ویرایشگر درون‌خطی عوض می‌کند؛ پیش‌نویس ویرایش در حافظه پنل می‌ماند تا بازپخش وضعیت (broadcast) آن را نخورد. رکورد جواب پرچم `edited` می‌گیرد و در گزارش‌ها با پسوند «ویرایش‌شده» مشخص می‌شود. اگر جواب خطادار را با دست درست کنید، وضعیتش `done` می‌شود — چون متن را کاربر داده است. ویرایش پیش از جمع‌بندی روی جمع‌بندی اثر می‌گذارد؛ بعد از آن فقط گزارش‌ها (Word، Markdown، HTML، رونوشت) به‌روز می‌شوند و جمع‌بندیِ انجام‌شده با «تلاش دوباره برای جمع‌بندی» قابل تکرار است.
+
+### حذف از جمع‌بندی
+
+`state.excludedFromSynthesis` در `newState` (مجموعه شناسه مدل‌ها). دکمه کارت مانیتور (`council:excludeFromSynthesis`) مدل را حذف یا برمی‌گرداند؛ `buildTranscript` در `scenarios.js` با گزینه `{ excluded }` جواب‌های آن مدل را از رونوشتی که به جمع‌بندی‌کننده می‌رسد کنار می‌گذارد — در همه دورها. گزارش‌ها رکورد کامل را نگه می‌دارند و فقط یک خط «از جمع‌بندی حذف شده: …» اضافه می‌کنند (`excludedNames` در `export.js`).
+
+### حالت فقط یک دور
+
+`roundsOverride` برابر ۰ در فرم (ورودی دورها `min="0"`)، در `council:start` و `validatePreset` پذیرفته می‌شود و `buildPhaseList` و `estimateDebate` صفر را به‌جای پیش‌فرض سناریو نمی‌گیرند (تست صریح `== null` به‌جای `||`، چون ۰ falsy است) — فقط دور جواب مستقل ساخته می‌شود و بعد جمع‌بندی می‌آید. `newState` هم صفر را نگه می‌دارد (همان اصلاح `||`).
+
+### جدول مقایسه در جمع‌بندی
+
+تنظیم `comparisonTable` (پیش‌فرض روشن) در «تنظیمات خروجی». در `runSynthesis`، بعد از ساختن پرامپت جمع‌بندی، دستور جدول (`comparisonInstructionFor` در `scenarios.js`، با ستون‌های مدل | موضع | دلیل اصلی) به همان پرامپت اضافه می‌شود — فقط پرامپت جمع‌بندی، نه پرامپت‌های دورها.
+
+### آمار هر جواب
+
+هر رکورد جواب از قبل `chars` و `durationMs` داشت؛ حالا نمایش داده می‌شوند: خط آمار زیر هر کارت مانیتور (`report.answerStats` در `sidepanel.js`) و خط آمار زیر هر جواب در Word (با فونت کمرنگ)، Markdown، رونوشت متنی و HTML. ضمیمه Word از قبل جدول کاراکتر/ثانیه داشت و دست نخورده مانده است.
+
+### تلاش دوباره خودکار
+
+تنظیم `autoRetry` (پیش‌فرض خاموش) در «تنظیمات خروجی». در `runPhase`، اگر اولین تلاش ناموفق بود و مناظره هنوز در حال اجراست (توقف کاربر، وضعیت را از `running` بیرون می‌برد و تلاش دوباره انجام نمی‌شود)، یک بار دیگر با `clearFirst: true` تلاش می‌شود — چون تلاش ناموفق ممکن است پرامپت را در کادر پیام جا گذاشته باشد. سقف: یک بار برای هر مدل+دور در هر اجرا (`autoRetriedKeys`، در شروع `runDebate` پاک می‌شود).
+
+### دوباره پرسیدن از تاریخچه
+
+دکمه «دوباره بپرس» در هر کارت تاریخچه (`reaskFromHistory` در `sidepanel.js`): سوال و تنظیمات همان مناظره قدیمی (سناریو، مدل‌ها، جمع‌بندی‌کننده، دورها) را در فرم می‌گذارد؛ تاریخچه رکورد کامل مناظره را نگه می‌دارد (`trimDebateForHistory` فقط تب/پنجره/کارها را حذف می‌کند)، پس چیزی از دست نمی‌رود.
+
+### آستانه فیلتر جواب‌های کوتاه
+
+تنظیم `minAnswerChars` (پیش‌فرض ۳۰، بازه ۰ تا ۲۰۰) در «تنظیمات خروجی». `sendToAI` آن را با پیام `council:send` به content script می‌فرستد (و تست نشانه‌ها و کشف نشانه‌ها هم همان مقدار را می‌گیرند)؛ `isJunkAnswerText` در `content.js` به‌جای عدد ثابت ۳۰ از آن استفاده می‌کند (پارامتر دوم برای تست‌ها). دو قانون دیگر فیلتر — تک‌توکن و ساعت تنها — مستقل از آستانه باقی می‌مانند.
+
 ## تست‌ها
 
 تست‌ها با Node و `assert` نوشته شده‌اند؛ بدون مرورگر و بدون
@@ -521,7 +561,7 @@ zip -r ai-debate-extension-vX.Y.Z.zip . -x 'build/node_modules/*' 'docs/*'
 
 # 🏛️ AI Council Architecture
 
-### Architecture of the "AI Council" Chrome extension — current version: **1.0.0**
+### Architecture of the "AI Council" Chrome extension — current version: **1.1.0**
 
 [🌐 فارسی](#معماری-شورای-هوش-مصنوعی) · [English](#architecture-english)
 
@@ -666,6 +706,8 @@ Every message starts with `council:`.
 | `council:rerun` | Panel → worker | Re-run with the same question, scenario and selected models (see "1.0.0 features") |
 | `council:getPresets` / `council:savePreset` / `council:deletePreset` | Panel → worker | Read / save / delete presets; built-ins cannot be deleted (see "1.0.0 features") |
 | `council:exportBackup` / `council:importBackup` | Panel → worker | Full backup export / import (settings, scenarios, selectors, presets, history) (see "1.0.0 features") |
+| `council:editAnswer` | Panel → worker | Edit one model's answer in the current round by hand (see "1.1.0 features") |
+| `council:excludeFromSynthesis` | Panel → worker | Exclude / include a model in the synthesis transcript (see "1.1.0 features") |
 | `council:getHistory` / `council:deleteHistory` | Panel → worker | Read the debate history / delete one item or all |
 | `council:testAllAdapters` | Panel → worker | Health check for all 11 models, with per-model progress |
 | `council:autoFixAdapter` | Panel → worker | Automatic selector fix for one model through live-page discovery |
@@ -703,7 +745,7 @@ the worker awake.
 | `storage.local` key | Content |
 |---|---|
 | `councilState` | The full debate state (`newState` in `background.js`: question, scenario, participants, rounds, answers, per-model state, log, error, start/end time) |
-| `councilSettings` | Settings: UI language, report language, default synthesiser, text chunk size, output instructions, report font, debate finished notification (`notifyOnDone`), answer length (`answerLength`: `short` / `medium` / `long`) |
+| `councilSettings` | Settings: UI language, report language, default synthesiser, text chunk size, output instructions, report font, debate finished notification (`notifyOnDone`), answer length (`answerLength`: `short` / `medium` / `long`), comparison table in the synthesis (`comparisonTable`, default on), automatic retry (`autoRetry`, default off), minimum answer length (`minAnswerChars`, default 30) |
 | `scenarios` | Scenario records (built-in + custom + user edits) |
 | `adapterOverrides` | The user's edited selectors per site |
 | `lastDebate` | The last finished debate, for Word and print |
@@ -715,7 +757,7 @@ State shape (`newState`): `id` (the debate's unique id, for history),
 `status` (`idle` and the debate stages), `question`, `scenarioId`,
 `participantIds`, `synthesizer` (`auto` or a model id),
 `roundsOverride`, `debateLang`, `tabs` and `windows` (each model's
-tab/window id), `readiness`, `paused` (manual pause; the run loop waits between rounds and before synthesis), `phases`, `currentPhase`, `answers`,
+tab/window id), `readiness`, `excludedFromSynthesis` (models excluded from the synthesis transcript), `paused` (manual pause; the run loop waits between rounds and before synthesis), `phases`, `currentPhase`, `answers`,
 `aiStatus` (per model: `waiting` / `typing` / `done` / `error` /
 `skipped` / `dropped`), `aiChars`, `synthesis`, `transcript`,
 `pendingJobs`, `log` (at most 500 records), `error`, `startedAt`,
@@ -963,6 +1005,44 @@ The `answerLength` setting (`short` / `medium` / `long`; default `medium`) in "O
 ### Kimi — the 11th model
 
 The `kimi` record in `adapters.js` (`kimi.com`, `https://www.kimi.com/`) and its host in `manifest.json` (both `content_scripts.matches` and `host_permissions`). Its selectors are generic and provisional for now (message box `textarea`, send button `button[type="submit"]`, and the like) and have not been tested live; the way to fix them is the "Auto-fix" button in the model settings, which discovers the real selectors on the live page. The privacy policy lists 11 sites.
+
+## 1.1.0 features
+
+### Standalone HTML report
+
+`buildHtmlReport` in `export.js`: the same content as the Word and print reports, as one self-contained HTML file (inline CSS, no external references) — for colleagues without Word; it opens in any browser. The "Download HTML" button is in the result section and on every history card (`downloadHtml` in `sidepanel.js`, file `monazere-YYYY-MM-DD.html`).
+
+### Manual answer editing
+
+The "Edit answer" button on each monitor card (`council:editAnswer`) replaces the current round's answer text with an inline editor; the edit draft lives in panel memory so a state broadcast never eats it. The answer record gets an `edited` flag, shown as an "(edited)" suffix in the reports. Fixing an errored answer by hand marks it `done` — the user supplied the text. An edit before the synthesis affects the synthesis; after it, only the reports (Word, Markdown, HTML, transcript) update, and the finished synthesis can be re-run with "Retry synthesis".
+
+### Exclude from synthesis
+
+`state.excludedFromSynthesis` in `newState` (a set of model ids). The monitor-card button (`council:excludeFromSynthesis`) excludes a model or brings it back; `buildTranscript` in `scenarios.js` takes an `{ excluded }` option and drops that model's answers from the transcript sent to the synthesiser — in every round. The reports keep the full record and only add an "Excluded from synthesis: …" line (`excludedNames` in `export.js`).
+
+### One-shot mode
+
+`roundsOverride` of 0 in the form (rounds input `min="0"`), accepted by `council:start` and `validatePreset`; `buildPhaseList` and `estimateDebate` no longer fall back to the scenario default for 0 (an explicit `== null` test instead of `||`, because 0 is falsy) — only the opening round is built, then the synthesis. `newState` keeps 0 too (the same `||` fix).
+
+### Comparison table in the synthesis
+
+The `comparisonTable` setting (default on) in Output settings. In `runSynthesis`, after the synthesis prompt is built, the table instruction (`comparisonInstructionFor` in `scenarios.js`, columns Model | Position | Main reason) is appended to that prompt — to the synthesis prompt only, never to the round prompts.
+
+### Per-answer stats
+
+Every answer record already had `chars` and `durationMs`; they are now shown: a stats line under each monitor card (`report.answerStats` in `sidepanel.js`) and under each answer in Word (muted), Markdown, the plain transcript and HTML. The Word appendix already had a chars/seconds table and is unchanged.
+
+### Automatic retry
+
+The `autoRetry` setting (default off) in Output settings. In `runPhase`, when the first attempt fails and the debate is still running (a user stop moves the status out of `running`, so no retry follows a stop), it is tried once more with `clearFirst: true` — the failed attempt may have left the prompt sitting in the composer. Cap: once per model+round per run (`autoRetriedKeys`, cleared at the start of `runDebate`).
+
+### Ask again from history
+
+The "Ask again" button on every history card (`reaskFromHistory` in `sidepanel.js`): it puts that past debate's question and setup (scenario, models, synthesiser, rounds) into the form. History keeps the full debate record (`trimDebateForHistory` only drops tabs/windows/jobs), so nothing is lost.
+
+### Short-answer filter threshold
+
+The `minAnswerChars` setting (default 30, range 0–200) in Output settings. `sendToAI` sends it with the `council:send` message to the content script (and the selector test and discovery get the same value); `isJunkAnswerText` in `content.js` uses it instead of the hardcoded 30 (second parameter for tests). The filter's other two rules — single token and bare time — stay independent of the threshold.
 
 ## Tests
 

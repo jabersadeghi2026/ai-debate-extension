@@ -102,6 +102,28 @@
     return String(text || '').split('\n').map((s) => s.trim()).filter(Boolean);
   }
 
+  /* Per-answer stats (v1.1.0): duration + character count, shown in the
+   * monitor, the transcript, Markdown, HTML and Word reports. */
+  function answerStatsLine(a, lang) {
+    if (!a || !a.text) return '';
+    return R(lang, 'report.answerStats', {
+      chars: numFmt(a.chars || (a.text || '').length, lang),
+      secs: numFmt(Math.round((a.durationMs || 0) / 1000), lang)
+    });
+  }
+
+  /* Models the user excluded from the synthesis (v1.1.0): the reports
+   * keep their answers (full record) but note the exclusion. */
+  function excludedNames(debate, lang) {
+    const ex = debate.excludedFromSynthesis || {};
+    const ids = Object.keys(ex).filter((id) => ex[id]);
+    if (!ids.length) return '';
+    const names = debate.participantNames || {};
+    return R(lang, 'report.excludedFromSynthesis', {
+      names: ids.map((id) => names[id] || id).join(lang === 'fa' ? '، ' : ', ')
+    });
+  }
+
   function statusText(status, lang) {
     const map = {
       done: 'status.done', error: 'status.error', skipped: 'status.skipped',
@@ -356,11 +378,13 @@
       const round = (debate.answers || {})[pi] || {};
       for (const aiId of debate.participantIds || []) {
         const a = round[aiId];
-        children.push(para(nameOf(aiId) + (a && a.status === 'error' ? R(lang, 'report.errorSuffix', { error: errorText(a, lang) }) : ''), { runOpts: { bold: true } }));
+        children.push(para(nameOf(aiId) + (a && a.status === 'error' ? R(lang, 'report.errorSuffix', { error: errorText(a, lang) }) : '') + (a && a.edited ? R(lang, 'report.editedSuffix') : ''), { runOpts: { bold: true } }));
         if (a && a.text) {
           for (const p of splitParagraphs(a.text)) {
             children.push(para(p));
           }
+          const stats = answerStatsLine(a, lang);
+          if (stats) children.push(para(stats, { runOpts: { italic: true, size: 20 } }));
         } else {
           children.push(para(R(lang, 'report.noAnswer')));
         }
@@ -397,6 +421,8 @@
 
     // Synthesis.
     children.push(heading(R(lang, 'report.synthTitle'), HeadingLevel.HEADING_2));
+    const excludedNote = excludedNames(debate, lang);
+    if (excludedNote) children.push(para(excludedNote, { runOpts: { italic: true } }));
     const synth = debate.synthesis || {};
     if (synth.text) {
       const modeText = R(lang, synth.mode === 'auto' ? 'main.synthModeAuto' : 'main.synthModeManual');
@@ -470,6 +496,8 @@
         h += '<h3>' + escHtml(nameOf(aiId)) + '</h3>';
         if (a && a.text) {
           for (const p of splitParagraphs(a.text)) h += '<p>' + escHtml(p) + '</p>';
+          const stats = answerStatsLine(a, lang);
+          if (stats) h += '<p class="answer-stats">' + escHtml(stats) + '</p>';
         } else {
           h += '<p>' + escHtml(R(lang, 'report.noAnswer')) + '</p>';
         }
@@ -503,6 +531,86 @@
     return h;
   }
 
+  /* Standalone HTML report (v1.1.0): one self-contained file — same
+   * content as the Word/print report — for sharing with colleagues who
+   * do not have Word. No external references; opens in any browser. */
+  function buildHtmlReport(debate, opts) {
+    const o = opts || {};
+    const lang = o.reportLang === 'en' ? 'en' : 'fa';
+    const isFa = lang === 'fa';
+    const scenario = o.scenario || { name: debate.scenarioName || '' };
+    const scenarioName = (SC && SC.scenarioField)
+      ? SC.scenarioField(scenario, 'name', lang)
+      : (scenario.name || debate.scenarioName || '');
+    const names = debate.participantNames || {};
+    const nameOf = (id) => names[id] || id;
+    const trace = buildTraceData(debate, scenario, lang);
+    const dir = isFa ? 'rtl' : 'ltr';
+    const font = isFa ? 'Tahoma, "B Nazanin", sans-serif' : 'Calibri, Tahoma, sans-serif';
+    let h = '';
+    h += '<!DOCTYPE html><html lang="' + lang + '" dir="' + dir + '"><head><meta charset="utf-8">';
+    h += '<meta name="viewport" content="width=device-width, initial-scale=1">';
+    h += '<title>' + escHtml(R(lang, 'report.title')) + ' — ' + escHtml((debate.question || '').slice(0, 60)) + '</title>';
+    h += '<style>body{font-family:' + font + ';max-width:820px;margin:0 auto;padding:24px;line-height:1.8;color:#1a1a1a;background:#fff}'
+      + 'h1{font-size:24px;border-bottom:2px solid #333;padding-bottom:8px}'
+      + 'h2{font-size:19px;margin-top:32px;border-bottom:1px solid #ccc;padding-bottom:4px}'
+      + 'h3{font-size:16px;margin-top:20px}'
+      + '.answer-stats{color:#666;font-size:13px}'
+      + 'table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #999;padding:6px 10px;text-align:' + (isFa ? 'right' : 'left') + '}'
+      + 'th{background:#f0f0f0}.muted{color:#666;font-size:13px}footer{margin-top:40px;border-top:1px solid #ccc;padding-top:8px}</style>';
+    h += '</head><body>';
+    h += '<h1>' + escHtml(R(lang, 'report.title')) + '</h1>';
+    h += '<p><b>' + escHtml(R(lang, 'report.question', { text: debate.question || '' })) + '</b></p>';
+    h += '<p>' + escHtml(R(lang, 'report.datetime', { text: dateFmt(debate.startedAt || Date.now(), lang) })) + '</p>';
+    h += '<p>' + escHtml(R(lang, 'report.scenario', { text: scenarioName })) + '</p>';
+    h += '<p>' + escHtml(R(lang, 'report.participants', { text: (debate.participantIds || []).map(nameOf).join(isFa ? '، ' : ', ') })) + '</p>';
+    (debate.phases || []).forEach((phase, pi) => {
+      h += '<h2>' + escHtml(phase.label || R(lang, 'report.roundFallback', { n: numFmt(pi + 1, lang) })) + '</h2>';
+      const round = (debate.answers || {})[pi] || {};
+      for (const aiId of debate.participantIds || []) {
+        const a = round[aiId];
+        h += '<h3>' + escHtml(nameOf(aiId)) + (a && a.edited ? ' ' + escHtml(R(lang, 'report.editedSuffix')) : '') + '</h3>';
+        if (a && a.text) {
+          for (const p of splitParagraphs(a.text)) h += '<p>' + escHtml(p) + '</p>';
+          const stats = answerStatsLine(a, lang);
+          if (stats) h += '<p class="answer-stats">' + escHtml(stats) + '</p>';
+        } else {
+          h += '<p>' + escHtml(R(lang, 'report.noAnswer')) + '</p>';
+        }
+      }
+    });
+    h += '<h2>' + escHtml(trace.title) + '</h2>';
+    if (trace.table) {
+      h += '<table><tr>' + trace.table.headers.map((x) => '<th>' + escHtml(x) + '</th>').join('') + '</tr>';
+      for (const r of trace.table.rows) {
+        h += '<tr>' + r.map((c) => '<td>' + escHtml(c) + '</td>').join('') + '</tr>';
+      }
+      h += '</table>';
+    }
+    if (trace.paragraphs) for (const p of trace.paragraphs) h += '<p>' + escHtml(p) + '</p>';
+    if (trace.lists) {
+      for (const l of trace.lists) {
+        h += '<p><b>' + escHtml(l.heading) + ':</b></p><ul>';
+        for (const item of l.items) h += '<li>' + escHtml(item) + '</li>';
+        h += '</ul>';
+      }
+    }
+    const synth = debate.synthesis || {};
+    h += '<h2>' + escHtml(R(lang, 'report.synthTitle')) + '</h2>';
+    const excludedNote = excludedNames(debate, lang);
+    if (excludedNote) h += '<p class="muted"><i>' + escHtml(excludedNote) + '</i></p>';
+    if (synth.text) {
+      const modeText = R(lang, synth.mode === 'auto' ? 'main.synthModeAuto' : 'main.synthModeManual');
+      h += '<p><b>' + escHtml(R(lang, 'report.synthBy', { name: nameOf(synth.by), mode: modeText })) + '</b></p>';
+      for (const p of splitParagraphs(synth.text)) h += '<p>' + escHtml(p) + '</p>';
+    } else {
+      h += '<p>' + escHtml(R(lang, 'report.synthMissing')) + '</p>';
+    }
+    h += '<footer><p class="muted">' + escHtml(R(lang, 'report.htmlFooter')) + '</p></footer>';
+    h += '</body></html>';
+    return h;
+  }
+
   /* Markdown report (v1.0.0): the same content as the transcript, in
    * Markdown — ready to paste into GitHub, Notion or a doc. */
   function buildMarkdown(debate, opts) {
@@ -532,6 +640,8 @@
         lines.push('### ' + nameOf(aiId));
         lines.push('');
         lines.push(a && a.text ? a.text : R(lang, 'report.noAnswer'));
+        const stats = answerStatsLine(a, lang);
+        if (stats) lines.push('*' + stats + '*');
         lines.push('');
       }
     });
@@ -555,6 +665,8 @@
     const synth = debate.synthesis || {};
     lines.push('## ' + R(lang, 'report.synthTitle'));
     lines.push('');
+    const excludedNote = excludedNames(debate, lang);
+    if (excludedNote) { lines.push('*' + excludedNote + '*'); lines.push(''); }
     if (synth.text) {
       const modeText = R(lang, synth.mode === 'auto' ? 'main.synthModeAuto' : 'main.synthModeManual');
       lines.push('**' + R(lang, 'report.synthBy', { name: nameOf(synth.by), mode: modeText }) + '**');
@@ -592,6 +704,8 @@
         const a = round[aiId];
         lines.push('### ' + nameOf(aiId));
         lines.push(a && a.text ? a.text : R(lang, 'report.noAnswer'));
+        const stats = answerStatsLine(a, lang);
+        if (stats) lines.push(stats);
         lines.push('');
       }
     });
@@ -610,6 +724,8 @@
     lines.push('');
     const synth = debate.synthesis || {};
     lines.push('## ' + R(lang, 'report.synthTitle'));
+    const excludedNote = excludedNames(debate, lang);
+    if (excludedNote) lines.push(excludedNote);
     if (synth.text) {
       const modeText = R(lang, synth.mode === 'auto' ? 'main.synthModeAuto' : 'main.synthModeManual');
       lines.push(R(lang, 'report.synthBy', { name: nameOf(synth.by), mode: modeText }));
@@ -632,7 +748,7 @@
     return out;
   }
 
-  const api = { buildDebateDocx, buildPrintHtml, buildTraceData, buildTranscriptText, buildMarkdown, trimDebateForDownload, faDateTime, isolateLatin, splitKeptDropped };
+  const api = { buildDebateDocx, buildPrintHtml, buildHtmlReport, buildTraceData, buildTranscriptText, buildMarkdown, trimDebateForDownload, faDateTime, isolateLatin, splitKeptDropped };
   if (typeof window !== 'undefined') window.CouncilExport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

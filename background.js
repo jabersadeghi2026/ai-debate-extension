@@ -47,7 +47,7 @@ function validatePreset(p) {
   if (!p.participantIds.every((id) => getAdapter(id))) return 'err.preset.participants';
   if (p.synthesizer !== 'auto' && !getAdapter(p.synthesizer)) return 'err.preset.synthesizer';
   if (p.roundsOverride !== null && p.roundsOverride !== undefined &&
-      !(p.roundsOverride >= 1 && p.roundsOverride <= 3)) return 'err.preset.rounds';
+      !(p.roundsOverride >= 0 && p.roundsOverride <= 3)) return 'err.preset.rounds';
   return null;
 }
 
@@ -66,13 +66,15 @@ let state = null;
  * Only one panel window may exist at a time: opening the side panel
  * closes the floating window, and popping out closes the side panel. */
 let floatingWindowId = null;
-let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui', outputInstructions: null, notifyOnDone: true, answerLength: 'medium' };
+let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui', outputInstructions: null, notifyOnDone: true, answerLength: 'medium', comparisonTable: true, autoRetry: false, minAnswerChars: 30 };
 /* True while a debate run loop is actually executing in this worker.
  * The stored state.status can stay 'running' after a worker restart
  * even though nothing is running; this flag tells resume apart. */
 let debateRunning = false;
 let scenarioRecords = null;
 const pendingJobs = new Map(); // jobId -> { resolve, timer, aiId, phaseIndex }
+/* Auto-retry (v1.1.0): one automatic retry per model+phase per run. */
+const autoRetriedKeys = new Set();
 /* Incremented on every "new topic" reset: in-flight work from the previous
  * debate (phase jobs, synthesis) checks the epoch and stops instead of
  * writing into the fresh state. */
@@ -495,7 +497,7 @@ function sendToAI(aiId, text, phaseIndex, opts) {
       resolve({ ok: false, error: 'err.timeout', errorKey: 'timeout' });
     }, timeoutMs);
     registerPendingJob(jobId, aiId, phaseIndex, resolve, timer);
-    chrome.tabs.sendMessage(tabId, { type: 'council:send', text, jobId, timeoutMs: ADAPTER_DEFAULTS.timeoutMs, clearFirst: !!(opts && opts.clearFirst) }, (resp) => {
+    chrome.tabs.sendMessage(tabId, { type: 'council:send', text, jobId, timeoutMs: ADAPTER_DEFAULTS.timeoutMs, minAnswerChars: settings.minAnswerChars, clearFirst: !!(opts && opts.clearFirst) }, (resp) => {
       if (chrome.runtime.lastError) return; // answer event or timeout will settle it
       if (resp) finishJob(jobId, resp);
     });
@@ -523,6 +525,7 @@ function applyAnswer(aiId, phaseIndex, result, jobId) {
   const record = {
     text: result.text || '',
     chars: (result.text || '').length,
+    edited: !!(prev && prev.edited),
     durationMs: result.durationMs || 0,
     status: result.ok ? 'done' : 'error',
     error: result.error || null,
@@ -617,7 +620,20 @@ async function runPhase(phaseIndex) {
     // must be empty first: a draft restored by the site itself (e.g.
     // ChatGPT in a fresh chat) must not survive into the new topic.
     // Later rounds never clear: the box is empty after a sent message.
-    const res = await safeSendToAI(aiId, prompt, phaseIndex, phase.kind === 'opening' ? { clearFirst: true } : null);
+    let res = await safeSendToAI(aiId, prompt, phaseIndex, phase.kind === 'opening' ? { clearFirst: true } : null);
+    // Auto-retry (v1.1.0, opt-in): one retry per model+phase per run.
+    // Only while the debate is still running — a stop must never be
+    // followed by another prompt. clearFirst, because the failed
+    // attempt may have left the prompt sitting in the composer.
+    if (!res.ok && settings.autoRetry && state.status === 'running' &&
+        state.aiStatus[aiId] !== 'skipped' && state.aiStatus[aiId] !== 'dropped' &&
+        !autoRetriedKeys.has(phaseIndex + ':' + aiId)) {
+      autoRetriedKeys.add(phaseIndex + ':' + aiId);
+      log('info', aiId, 'log.autoRetry', { label: phase.label });
+      state.aiStatus[aiId] = 'typing';
+      broadcast();
+      res = await safeSendToAI(aiId, prompt, phaseIndex, { clearFirst: true });
+    }
     // The answer event may already have applied this result (idempotent
     // apply); only apply here when no finished answer is stored yet.
     const existing = (state.answers[phaseIndex] || {})[aiId];
@@ -735,7 +751,7 @@ async function runSynthesis() {
     answers: state.answers,
     participantIds: state.participantIds,
     participantNames: Object.fromEntries(state.participantIds.map((id) => [id, adapterName(id)]))
-  });
+  }, { excluded: state.excludedFromSynthesis || {} });
   state.transcript = transcript;
   const chunks = chunkText(transcript, settings.chunkChars || 3000);
   for (let i = 0; i < chunks.length; i++) {
@@ -745,7 +761,12 @@ async function runSynthesis() {
       null);
     if (epoch !== debateEpoch) return;
   }
-  const synthPrompt = buildSynthesisPrompt(scenario, state.question, transcript, state.debateLang, currentOutputInstruction());
+  let synthPrompt = buildSynthesisPrompt(scenario, state.question, transcript, state.debateLang, currentOutputInstruction());
+  // Comparison table in the synthesis (v1.1.0, on by default): appended
+  // only to the synthesis prompt, never to the round prompts.
+  if (settings.comparisonTable !== false && typeof comparisonInstructionFor === 'function') {
+    synthPrompt += '\n' + comparisonInstructionFor(state.debateLang);
+  }
   log('send', synthId, 'log.sendSynthesis');
   const res = await safeSendToAI(synthId, synthPrompt, null);
   if (epoch !== debateEpoch) return;
@@ -769,6 +790,7 @@ async function runSynthesis() {
 
 async function runDebate(opts) {
   const epoch = debateEpoch;
+  autoRetriedKeys.clear();
   const resume = !!(opts && opts.resume);
   const scenario = getScenarioRecord(state.scenarioId);
   if (!resume) {
@@ -882,12 +904,13 @@ function newState(config) {
     scenarioId: config.scenarioId || 'critique',
     participantIds: config.participantIds || [],
     synthesizer: config.synthesizer || 'auto',
-    roundsOverride: config.roundsOverride || null,
+    roundsOverride: (config.roundsOverride === 0 || (config.roundsOverride >= 1 && config.roundsOverride <= 3)) ? config.roundsOverride : null,
     debateLang: (config.debateLang === 'en' || config.debateLang === 'fa') ? config.debateLang : 'fa',
     screen: config.screen || null,
     tabs: {},
     windows: {},
     readiness: {},
+    excludedFromSynthesis: {},
     paused: false,
     phases: [],
     currentPhase: -1,
@@ -1100,13 +1123,13 @@ async function handlePanelMessage(msg) {
       if (!tabId) return { ok: false, error: 'err.tabClosed' };
       const mm = await tabHostMismatch(tabId, msg.aiId);
       if (mm.mismatch) return { ok: false, error: 'err.wrong-tab', errorParams: { url: mm.url } };
-      let res = await sendToTab(tabId, { type: 'council:testSelectors' }, 10000);
+      let res = await sendToTab(tabId, { type: 'council:testSelectors', minAnswerChars: settings.minAnswerChars }, 10000);
       if (!res) {
         // The content script may not have loaded (e.g. the tab was
         // opened before the extension was installed): inject it once
         // and try again before reporting no-response.
         await ensureContentScript(tabId);
-        res = await sendToTab(tabId, { type: 'council:testSelectors' }, 10000);
+        res = await sendToTab(tabId, { type: 'council:testSelectors', minAnswerChars: settings.minAnswerChars }, 10000);
       }
       return res || { ok: false, error: 'err.no-response' };
     }
@@ -1127,7 +1150,7 @@ async function handlePanelMessage(msg) {
         scenarioId: cfg.scenarioId,
         participantIds: ids,
         synthesizer: cfg.synthesizer || 'auto',
-        roundsOverride: cfg.roundsOverride || null,
+        roundsOverride: (cfg.roundsOverride === 0 || (cfg.roundsOverride >= 1 && cfg.roundsOverride <= 3)) ? cfg.roundsOverride : null,
         debateLang,
         screen: cfg.screen || null
       });
@@ -1307,13 +1330,18 @@ async function handlePanelMessage(msg) {
       const d = b.data;
       // Settings: only known keys are accepted; unknown keys are dropped.
       if (d.settings && typeof d.settings === 'object') {
-        const known = ['font', 'defaultSynthesizer', 'chunkChars', 'uiLang', 'reportLang', 'outputInstructions', 'notifyOnDone', 'answerLength'];
+        const known = ['font', 'defaultSynthesizer', 'chunkChars', 'uiLang', 'reportLang', 'outputInstructions', 'notifyOnDone', 'answerLength', 'comparisonTable', 'autoRetry', 'minAnswerChars'];
         const next = {};
         for (const k of known) if (d.settings[k] !== undefined) next[k] = d.settings[k];
         if (next.defaultSynthesizer && next.defaultSynthesizer !== 'auto' && !getAdapter(next.defaultSynthesizer)) {
           return { ok: false, error: 'err.backup.invalid' };
         }
         if (next.answerLength && !['short', 'medium', 'long'].includes(next.answerLength)) {
+          return { ok: false, error: 'err.backup.invalid' };
+        }
+        if ((next.comparisonTable !== undefined && typeof next.comparisonTable !== 'boolean') ||
+            (next.autoRetry !== undefined && typeof next.autoRetry !== 'boolean') ||
+            (next.minAnswerChars !== undefined && !(typeof next.minAnswerChars === 'number' && next.minAnswerChars >= 0 && next.minAnswerChars <= 200))) {
           return { ok: false, error: 'err.backup.invalid' };
         }
         settings = Object.assign(settings, next);
@@ -1389,10 +1417,10 @@ async function handlePanelMessage(msg) {
       if (mm.mismatch) return { ok: false, error: 'err.wrong-tab', errorParams: { url: mm.url } };
       let alive = await ensureContentScript(tabId);
       if (!alive) return { ok: false, error: 'err.not-connected' };
-      let found = await sendToTab(tabId, { type: 'council:discoverSelectors' }, 20000);
+      let found = await sendToTab(tabId, { type: 'council:discoverSelectors', minAnswerChars: settings.minAnswerChars }, 20000);
       if (!found) {
         await ensureContentScript(tabId);
-        found = await sendToTab(tabId, { type: 'council:discoverSelectors' }, 20000);
+        found = await sendToTab(tabId, { type: 'council:discoverSelectors', minAnswerChars: settings.minAnswerChars }, 20000);
       }
       if (!found || !found.ok) return { ok: false, error: (found && found.error) || 'err.no-response' };
       if (found.loggedIn === false) return { ok: false, error: 'err.notLoggedIn', discovery: found };
@@ -1416,7 +1444,7 @@ async function handlePanelMessage(msg) {
       // it a moment, then verify with a fresh selector test.
       await new Promise((r) => setTimeout(r, 600));
       let verified = null;
-      try { verified = await sendToTab(tabId, { type: 'council:testSelectors' }, 10000); } catch (e) { verified = null; }
+      try { verified = await sendToTab(tabId, { type: 'council:testSelectors', minAnswerChars: settings.minAnswerChars }, 10000); } catch (e) { verified = null; }
       // Verified means the two fields a debate cannot run without now
       // match: the composer and the send button.
       const verifiedOk = !!(verified && verified.fields &&
@@ -1445,6 +1473,49 @@ async function handlePanelMessage(msg) {
       state.status = 'idle';
       log('info', null, 'log.stoppedByUser');
       try { chrome.alarms.clear('council-keepalive'); } catch (e) {}
+      saveNow();
+      broadcast(true);
+      return { ok: true };
+    }
+
+    case 'council:editAnswer': {
+      if (!state || !state.answers) return { ok: false, error: 'err.edit.invalid' };
+      const pi = msg.phaseIndex;
+      const aiId = msg.aiId;
+      const text = typeof msg.text === 'string' ? msg.text : '';
+      const round = state.answers[pi];
+      if (typeof pi !== 'number' || pi < 0 || !round || !round[aiId] || text.length > 200000) {
+        return { ok: false, error: 'err.edit.invalid' };
+      }
+      const rec = round[aiId];
+      rec.text = text;
+      rec.chars = text.length;
+      rec.edited = true;
+      // An answer the user fixed by hand counts as done, even if the
+      // model itself had errored — the user supplied the text.
+      if (rec.status === 'error' && text.trim()) {
+        rec.status = 'done';
+        rec.error = null;
+        rec.errorKey = null;
+        rec.errorParams = null;
+        state.aiStatus[aiId] = 'done';
+      }
+      log('info', aiId, 'log.answerEdited');
+      saveNow();
+      broadcast(true);
+      return { ok: true };
+    }
+
+    case 'council:excludeFromSynthesis': {
+      if (!state || !state.participantIds.includes(msg.aiId)) return { ok: false, error: 'err.noDebate' };
+      if (!state.excludedFromSynthesis) state.excludedFromSynthesis = {};
+      if (msg.excluded) {
+        state.excludedFromSynthesis[msg.aiId] = true;
+        log('info', msg.aiId, 'log.excluded');
+      } else {
+        delete state.excludedFromSynthesis[msg.aiId];
+        log('info', msg.aiId, 'log.included');
+      }
       saveNow();
       broadcast(true);
       return { ok: true };

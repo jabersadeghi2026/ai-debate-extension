@@ -292,7 +292,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /* A9. Static: manifest version + the notifications permission. */
   const manifest = JSON.parse(fs.readFileSync('../manifest.json', 'utf8'));
-  check(manifest.version === '1.0.0', 'A9 manifest version is 1.0.0');
+  check(manifest.version === '1.1.0', 'A9 manifest version is 1.1.0');
   check(Array.isArray(manifest.permissions) && manifest.permissions.indexOf('notifications') !== -1,
     'A9 manifest requests the notifications permission');
 

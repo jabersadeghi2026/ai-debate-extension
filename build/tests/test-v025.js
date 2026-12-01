@@ -610,8 +610,8 @@ const NEW_PROMPT = 'سوال تستی برای کاهش هزینه انرژی؟'
     'D6 errText resolves input-not-cleared in fa');
   check(I18N.errText({ error: 'کادر پیام خالی نشد' }, 'en') === 'Could not clear the message box',
     'D7 stored Persian clear error translates to en');
-  check(I18N.t('fa', 'app.version') === '۱٫۰٫۰' && I18N.t('en', 'app.version') === '1.0.0',
-    'D8 version strings are 1.0.0');
+  check(I18N.t('fa', 'app.version') === '۱٫۱٫۰' && I18N.t('en', 'app.version') === '1.1.0',
+    'D8 version strings are 1.1.0');
 
   console.log('PART D OK');
   console.log('V025 OK —', n, 'checks');

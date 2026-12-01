@@ -80,9 +80,15 @@
   /* UI chrome that must never count as an answer: a very short text, a bare
    * time on its own (e.g. "10:45pm", "22:45"), or a lone model/mode label
    * ("Auto", "Fast"). Real answers are longer, multi-word texts. */
-  function isJunkAnswerText(text) {
+  /* Minimum answer length (v1.1.0): configurable from settings
+   * (default 30). The background sends it with every send / selector
+   * test / discovery message; tests pass it as the second argument. */
+  let minAnswerChars = 30;
+
+  function isJunkAnswerText(text, min) {
     const t = String(text || '').trim();
-    if (t.length < 30) return true;
+    const m = (typeof min === 'number' && isFinite(min)) ? min : minAnswerChars;
+    if (t.length < m) return true;
     if (!/\s/.test(t)) return true; // single token: a label, not an answer
     if (/^\d{1,2}:\d{2}(:\d{2})?\s*([AaPp][Mm])?$/.test(t)) return true;
     return false;
@@ -670,6 +676,10 @@
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || typeof msg.type !== 'string' || !msg.type.startsWith('council:')) return false;
     if (!adapter) pickAdapter();
+    if (typeof msg.minAnswerChars === 'number' && isFinite(msg.minAnswerChars) &&
+        msg.minAnswerChars >= 0 && msg.minAnswerChars <= 200) {
+      minAnswerChars = msg.minAnswerChars;
+    }
 
     if (msg.type === 'council:ping') {
       sendResponse({ ok: true, adapterId: adapter ? adapter.id : null, url: window.location.href });
@@ -745,6 +755,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       isJunkAnswerText,
+      _setMinAnswerCharsForTest: (v) => { minAnswerChars = v; },
       findAnswerSelector,
       findAnswerElements,
       lastAnswerText,
