@@ -44,6 +44,11 @@
   let scEditLang = 'fa';
   let outputInstrEdit = null; // working copy {fa, en} of settings.outputInstructions
   let port = null;
+  let viewingHistory = false; // the panel shows a past debate read-only
+  let liveState = null; // the live debate state, kept while viewing history
+  let healthResults = {}; // aiId -> last health-check result
+  let healthRunning = false;
+  let lastStateAt = 0; // when the last live state broadcast arrived
 
   /* True when this page runs inside the floating pop-out window
    * (background.js opens it as sidepanel.html?floating=1). In the
@@ -384,6 +389,8 @@
       $('synthText').textContent = '';
       $('retrySynthBtn').hidden = false;
     }
+    // A past debate is read-only: no synthesis retry.
+    if (viewingHistory) $('retrySynthBtn').hidden = true;
   }
 
   function renderLog() {
@@ -411,16 +418,32 @@
     renderResult();
     renderLog();
     const busy = state && (state.status === 'running' || state.status === 'checking');
-    $('startBtn').disabled = !!busy;
+    // History view: the result section shows the past debate; the live
+    // controls stay disabled until the user goes back. Print needs the
+    // live lastDebate, so it is hidden while viewing history.
+    $('historyBanner').hidden = !viewingHistory;
+    $('startBtn').disabled = !!busy || viewingHistory;
     $('startBtn').textContent = state && state.status === 'checking' ? t('main.checking') : state && state.status === 'running' ? t('main.running') : t('main.startCheck');
     // "New topic": disabled until a debate has started; active while a
     // debate runs or after it finished (including after a stop).
-    $('resetBtn').disabled = !state || (state.status === 'idle' && !state.startedAt);
+    $('resetBtn').disabled = viewingHistory || !state || (state.status === 'idle' && !state.startedAt);
+    $('printBtn').style.display = viewingHistory ? 'none' : '';
     const allReady = state && state.participantIds && state.participantIds.length > 0 &&
       state.participantIds.every((id) => state.readiness[id] && state.readiness[id].ok);
     const showReady = !!(state && state.resetForNewTopic && state.status === 'ready' && allReady);
     $('newTopicStatus').hidden = !showReady;
     if (showReady) $('newTopicStatus').textContent = t('main.newTopicReady');
+    // Resume: a debate that stopped mid-run (worker restart, Chrome
+    // closed) offers to continue — but only once its live broadcasts
+    // have gone quiet, so a debate that is actually running never
+    // offers it.
+    const resumable = !viewingHistory && state && (state.status === 'running' || state.status === 'error') &&
+      state.startedAt && state.phases && state.phases.length > 0;
+    const quiet = Date.now() - lastStateAt > 60000;
+    $('resumeBanner').hidden = !(resumable && quiet);
+    if (resumable && quiet) {
+      $('resumeBannerText').textContent = t('main.resumeBanner', { question: state.question || '' });
+    }
   }
 
   /* ---------- downloads ---------- */
@@ -432,20 +455,32 @@
     });
   }
 
-  async function downloadDocx() {
-    if (!state) return;
+  /* A debate ready for export (Word / transcript / JSON): participant
+   * names and the scenario name filled in. `debate` defaults to the
+   * live state, which is the viewed history entry while viewing one. */
+  function debateForExport(debate) {
+    const d = debate || state;
+    if (!d) return null;
+    const scenario = scenarioById(d.scenarioId) || { name: d.scenarioId, traceKind: 'critique' };
+    return {
+      debate: Object.assign({}, d, {
+        participantNames: Object.fromEntries((d.participantIds || []).map((id) => [id, adapterName(id)])),
+        scenarioName: scenarioName(scenario)
+      }),
+      scenario
+    };
+  }
+
+  async function downloadDocx(debate) {
+    const exp = debateForExport(debate);
+    if (!exp) return;
     if (!window.docxLib) {
       alert(t('main.docxLibMissing'));
       return;
     }
-    const scenario = scenarioById(state.scenarioId) || { name: state.scenarioId, traceKind: 'critique' };
-    const debate = Object.assign({}, state, {
-      participantNames: Object.fromEntries(state.participantIds.map((id) => [id, adapterName(id)])),
-      scenarioName: scenarioName(scenario)
-    });
     try {
-      const blob = await window.CouncilExport.buildDebateDocx(debate, {
-        docxLib: window.docxLib, settings, scenario, reportLang: resolveDebateLang()
+      const blob = await window.CouncilExport.buildDebateDocx(exp.debate, {
+        docxLib: window.docxLib, settings, scenario: exp.scenario, reportLang: resolveDebateLang()
       });
       const stamp = new Date().toISOString().slice(0, 10);
       downloadBlob(blob, 'gozaresh-monazere-' + stamp + '.docx');
@@ -454,10 +489,41 @@
     }
   }
 
-  function downloadLog() {
-    if (!state) return;
-    const lines = [t('main.logTitle'), t('main.logQuestion', { question: state.question || '' }), ''];
-    for (const entry of state.log || []) {
+  async function copyTranscript() {
+    const exp = debateForExport();
+    if (!exp || !window.CouncilExport) return;
+    const text = window.CouncilExport.buildTranscriptText(exp.debate, {
+      scenario: exp.scenario, reportLang: resolveDebateLang()
+    });
+    const done = () => { $('synthMeta').textContent = t('main.copied'); };
+    try {
+      await navigator.clipboard.writeText(text);
+      done();
+    } catch (e) {
+      // Fallback for contexts where the clipboard API is unavailable.
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e2) { alert(t('main.copyFailed')); }
+      ta.remove();
+    }
+  }
+
+  function downloadJson() {
+    const exp = debateForExport();
+    if (!exp || !window.CouncilExport) return;
+    const trimmed = window.CouncilExport.trimDebateForDownload(exp.debate);
+    const blob = new Blob([JSON.stringify(trimmed, null, 2)], { type: 'application/json' });
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadBlob(blob, 'monazere-' + stamp + '.json');
+  }
+
+  function downloadLog(debate) {
+    const d = debate || state;
+    if (!d) return;
+    const lines = [t('main.logTitle'), t('main.logQuestion', { question: d.question || '' }), ''];
+    for (const entry of d.log || []) {
       lines.push('[' + (entry.time || '') + '] ' + (entry.aiId ? adapterName(entry.aiId) + ' — ' : '') + entry.message);
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
@@ -627,6 +693,189 @@
     $('adapterTestResult').hidden = true;
   }
 
+  /* ---------- debate history ---------- */
+
+  function fmtDateTime(ts) {
+    if (!ts) return '';
+    try {
+      return new Date(ts).toLocaleString(uiLang === 'fa' ? 'fa-IR' : 'en-US');
+    } catch (e) { return String(ts); }
+  }
+
+  function viewHistoryEntry(entry) {
+    if (!viewingHistory) liveState = state;
+    viewingHistory = true;
+    state = entry.debate;
+    closeModal('historyModal');
+    $('historyBannerText').textContent = t('history.viewing', { question: (entry.debate && entry.debate.question) || '' });
+    renderAll();
+  }
+
+  async function backToLive() {
+    viewingHistory = false;
+    const res = await send({ type: 'council:getState' });
+    state = (res && res.ok && res.state) || liveState;
+    liveState = null;
+    renderAll();
+  }
+
+  async function refreshHistoryList() {
+    const list = $('historyList');
+    list.innerHTML = '';
+    const res = await send({ type: 'council:getHistory' });
+    const history = (res && res.ok && res.history) || [];
+    if (!history.length) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = t('history.empty');
+      list.appendChild(p);
+      return;
+    }
+    for (const entry of history) {
+      const d = entry.debate || {};
+      const card = document.createElement('div');
+      card.className = 'history-card';
+      const title = document.createElement('p');
+      title.className = 'history-q';
+      title.textContent = d.question || t('main.noSnippet');
+      card.appendChild(title);
+      const meta = document.createElement('p');
+      meta.className = 'muted small';
+      meta.textContent = fmtDateTime(d.startedAt || entry.savedAt) + ' — ' +
+        (d.participantIds || []).map(adapterName).join('، ') + ' — ' +
+        t(d.status === 'done' ? 'history.statusDone' : 'history.statusError');
+      card.appendChild(meta);
+      const btns = document.createElement('div');
+      btns.className = 'mini-btns';
+      const mk = (labelKey, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = t(labelKey);
+        b.addEventListener('click', fn);
+        btns.appendChild(b);
+      };
+      mk('history.view', () => viewHistoryEntry(entry));
+      mk('history.downloadWord', () => downloadDocx(entry.debate));
+      mk('history.delete', async () => {
+        const r = await send({ type: 'council:deleteHistory', id: entry.id });
+        if (r && r.ok) refreshHistoryList();
+      });
+      card.appendChild(btns);
+      list.appendChild(card);
+    }
+  }
+
+  /* ---------- model health check ---------- */
+
+  function renderHealthList(results) {
+    const list = $('healthList');
+    list.innerHTML = '';
+    for (const a of adapters) {
+      const r = results[a.id];
+      const row = document.createElement('div');
+      row.className = 'health-row';
+      const name = document.createElement('span');
+      name.textContent = a.name;
+      row.appendChild(name);
+      const status = document.createElement('span');
+      status.className = 'muted small';
+      if (!r) status.textContent = t('health.notTested');
+      else if (r.ok) status.textContent = t('health.ok');
+      else status.textContent = t('health.failed', { error: errMsgRes({ error: r.error, errorParams: r.errorParams }, 'health.failedGeneric') });
+      row.appendChild(status);
+      if (r && !r.ok) {
+        const fix = document.createElement('button');
+        fix.type = 'button';
+        fix.className = 'secondary-btn';
+        fix.textContent = t('adapter.autoFix');
+        fix.addEventListener('click', async () => {
+          const res = await runAutoFix(a.id, $('healthResult'));
+          if (res && res.ok && res.verified) {
+            healthResults[a.id] = { ok: true };
+            renderHealthList(healthResults);
+          }
+        });
+        row.appendChild(fix);
+      }
+      list.appendChild(row);
+    }
+  }
+
+  async function runHealthCheck() {
+    if (healthRunning) return;
+    healthRunning = true;
+    healthResults = {};
+    renderHealthList(healthResults);
+    $('healthMsg').textContent = t('health.testing');
+    $('healthMsg').hidden = false;
+    const res = await send({ type: 'council:testAllAdapters' });
+    healthRunning = false;
+    if (res && res.ok) {
+      healthResults = res.results || {};
+      renderHealthList(healthResults);
+      $('healthMsg').hidden = true;
+    } else {
+      $('healthMsg').textContent = errMsgRes(res, 'health.failedGeneric');
+      $('healthMsg').hidden = false;
+    }
+  }
+
+  /* ---------- automatic selector fix ---------- */
+
+  /* Runs the trial-and-error discovery for one model and reports the
+   * result into `reportEl` (the adapters modal test box or the health
+   * modal result box). Returns the background result. */
+  async function runAutoFix(aiId, reportEl) {
+    if (reportEl) {
+      reportEl.hidden = false;
+      reportEl.innerHTML = '';
+      const p = document.createElement('p');
+      p.textContent = t('adapter.autoFixing');
+      reportEl.appendChild(p);
+    }
+    const res = await send({ type: 'council:autoFixAdapter', aiId });
+    if (reportEl) reportEl.innerHTML = '';
+    if (!res || !res.ok) {
+      const msg = t('adapter.autoFixFailed', { error: errMsgRes(res) });
+      if (reportEl) {
+        const p = document.createElement('p');
+        p.className = 'bad-line';
+        p.textContent = msg;
+        reportEl.appendChild(p);
+      } else {
+        alert(msg);
+      }
+      return res;
+    }
+    if (reportEl) {
+      const fixed = Object.keys(res.applied || {});
+      const p = document.createElement('p');
+      p.className = 'ok-line';
+      p.textContent = t(res.verified ? 'adapter.autoFixDone' : 'adapter.autoFixUnverified',
+        { fields: fixed.map((f) => t('adapter.field.' + f)).join('، ') });
+      reportEl.appendChild(p);
+      if (res.test && res.test.fields) {
+        for (const f of ADAPTER_FIELDS) {
+          const r = res.test.fields[f.key] || {};
+          const line = document.createElement('p');
+          line.className = r.matched ? 'ok-line' : 'bad-line';
+          line.textContent = t('adapter.field.' + f.key) + ': ' + (r.matched
+            ? t('adapter.found', { selector: r.matched, count: fmtN(r.count) })
+            : t('adapter.notFound'));
+          reportEl.appendChild(line);
+        }
+      }
+    }
+    // The background saved new overrides; refresh the local copy and
+    // the field editors so the fixed selectors are visible.
+    const ad = await send({ type: 'council:getAdapters' });
+    if (ad && ad.ok) {
+      overrides = ad.overrides || {};
+      renderAdapterFields($('adapterSelect').value);
+    }
+    return res;
+  }
+
   /* ---------- wiring ---------- */
 
   $('menuBtn').addEventListener('click', () => openModal('menuModal'));
@@ -740,13 +989,21 @@
     else if (res) alert(errMsgRes(res, 'main.recheckFailed'));
   });
   $('stopBtn').addEventListener('click', () => send({ type: 'council:stop' }));
-  $('downloadDocxBtn').addEventListener('click', downloadDocx);
+  $('downloadDocxBtn').addEventListener('click', () => downloadDocx());
+  $('copyTranscriptBtn').addEventListener('click', copyTranscript);
+  $('downloadJsonBtn').addEventListener('click', downloadJson);
   $('printBtn').addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('print.html') });
   });
-  $('downloadLogBtn').addEventListener('click', downloadLog);
-  $('logDownloadBtn').addEventListener('click', downloadLog);
+  $('downloadLogBtn').addEventListener('click', () => downloadLog());
+  $('logDownloadBtn').addEventListener('click', () => downloadLog());
   $('closeWindowsBtn').addEventListener('click', () => send({ type: 'council:closeWindows' }));
+  $('historyBackBtn').addEventListener('click', backToLive);
+  $('resumeBtn').addEventListener('click', async () => {
+    const res = await send({ type: 'council:resume' });
+    if (res && !res.ok) alert(errMsgRes(res, 'main.resumeFailed'));
+  });
+  $('resumeDiscardBtn').addEventListener('click', () => doReset(false));
 
   /* Pop out into the floating window (menu item and the corner button
    * in the header do the same thing). Only one panel window may stay
@@ -936,6 +1193,18 @@
     $('adapterMsg').textContent = t('adapter.resetDone');
     $('adapterMsg').hidden = false;
   });
+  $('adapterAutoFixBtn').addEventListener('click', async () => {
+    await runAutoFix($('adapterSelect').value, $('adapterTestResult'));
+  });
+  $('historyMenuBtn').addEventListener('click', () => {
+    refreshHistoryList();
+  });
+  $('historyClearBtn').addEventListener('click', async () => {
+    if (!confirm(t('history.clearConfirm'))) return;
+    const r = await send({ type: 'council:deleteHistory' });
+    if (r && r.ok) refreshHistoryList();
+  });
+  $('healthTestAllBtn').addEventListener('click', runHealthCheck);
   $('adapterSaveBtn').addEventListener('click', async () => {
     if (!adapterAdvanced) {
       $('adapterMsg').textContent = t('adapter.nothingToSave');
@@ -959,7 +1228,8 @@
       font: $('outFont').value.trim() || 'B Nazanin',
       defaultSynthesizer: $('outDefaultSynth').value,
       chunkChars: Math.max(1000, Math.min(8000, parseInt($('outChunk').value, 10) || 3000)),
-      reportLang: $('outReportLang').value
+      reportLang: $('outReportLang').value,
+      notifyOnDone: $('outNotify').checked
     };
     const res = await send({ type: 'council:saveSettings', settings: next });
     if (res && res.ok) {
@@ -974,6 +1244,7 @@
   function fillOutputForm() {
     $('outFont').value = settings.font || 'B Nazanin';
     $('outChunk').value = settings.chunkChars || 3000;
+    $('outNotify').checked = settings.notifyOnDone !== false;
     const sel = $('outDefaultSynth');
     sel.innerHTML = '';
     for (const a of adapters) {
@@ -1036,11 +1307,29 @@
   }
 
   chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.type === 'council:healthProgress' && msg.aiId) {
+      healthResults[msg.aiId] = msg.result;
+      if (!$('healthModal').hidden) renderHealthList(healthResults);
+      return;
+    }
     if (msg && msg.type === 'council:state' && msg.state) {
+      lastStateAt = Date.now();
+      if (viewingHistory) {
+        // Keep the live state fresh in the background, but do not
+        // clobber the past debate on screen.
+        liveState = msg.state;
+        return;
+      }
       state = msg.state;
       renderAll();
     }
   });
+
+  // Re-evaluate the resume banner over time: if the worker dies
+  // mid-run while the panel stays open, the banner appears once the
+  // live broadcasts have gone quiet.
+  const resumeTimer = setInterval(() => { if (state) renderAll(); }, 30000);
+  if (resumeTimer && typeof resumeTimer.unref === 'function') resumeTimer.unref();
 
   init();
 })();

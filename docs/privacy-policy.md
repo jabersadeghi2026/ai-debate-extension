@@ -25,11 +25,12 @@ AI Council ("شورای هوش مصنوعی") lets you send one question to seve
 - `sidePanel` — to show the debate panel.
 - `downloads` — to save the Word report and the error log you choose to download.
 - `alarms` — to time answer detection (detecting when a model has finished answering).
+- `notifications` — to show a Chrome notification when a debate you started finishes (optional; can be switched off in Output settings).
 - Host access is limited to the 10 AI chat sites listed above — not all websites.
 
 ## Your choices
 
-You can delete all stored settings from the extension's settings (reset to defaults), and uninstalling the extension removes its locally stored data. The debate history lives only in the extension's panel and is cleared with the "New topic" button.
+You can delete all stored settings from the extension's settings (reset to defaults), and uninstalling the extension removes its locally stored data. The debate history (the last 10 finished debates) lives only in the extension's panel and is cleared from the history view; "New topic" does not clear it.
 
 ## Changes and contact
 

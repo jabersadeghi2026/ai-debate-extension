@@ -22,6 +22,8 @@ const KEY_SCENARIOS = 'scenarios';
 const KEY_SETTINGS = 'councilSettings';
 const KEY_OVERRIDES = 'adapterOverrides';
 const KEY_LAST = 'lastDebate';
+const KEY_HISTORY = 'debateHistory';
+const MAX_HISTORY = 10;
 const KEY_FLOATING = 'council:floatingWindowId';
 
 let state = null;
@@ -30,7 +32,11 @@ let state = null;
  * Only one panel window may exist at a time: opening the side panel
  * closes the floating window, and popping out closes the side panel. */
 let floatingWindowId = null;
-let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui', outputInstructions: null };
+let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui', outputInstructions: null, notifyOnDone: true };
+/* True while a debate run loop is actually executing in this worker.
+ * The stored state.status can stay 'running' after a worker restart
+ * even though nothing is running; this flag tells resume apart. */
+let debateRunning = false;
 let scenarioRecords = null;
 const pendingJobs = new Map(); // jobId -> { resolve, timer, aiId, phaseIndex }
 /* Incremented on every "new topic" reset: in-flight work from the previous
@@ -130,6 +136,60 @@ async function closeFloatingWindow() {
   try { await chrome.windows.remove(id); } catch (e) { /* already closed */ }
   await forgetFloatingWindow();
   return true;
+}
+
+/* ---------- debate history ---------- */
+
+/* A finished debate, trimmed for storage: volatile tab/window/job
+ * references and most of the log are dropped (the Word export, print
+ * view and transcript only need the debate itself). */
+function trimDebateForHistory(d) {
+  if (!d) return null;
+  const out = Object.assign({}, d);
+  delete out.tabs;
+  delete out.windows;
+  delete out.pendingJobs;
+  delete out.resetForNewTopic;
+  if (Array.isArray(out.log)) out.log = out.log.slice(-100);
+  return out;
+}
+
+/* Newest first, capped at MAX_HISTORY; re-saving the same debate id
+ * (e.g. after retrying the synthesis) replaces it instead of doubling. */
+async function saveToHistory(d) {
+  try {
+    const entry = trimDebateForHistory(d);
+    if (!entry || !entry.id) return;
+    const res = await chrome.storage.local.get([KEY_HISTORY]);
+    const list = Array.isArray(res[KEY_HISTORY]) ? res[KEY_HISTORY] : [];
+    const record = { id: entry.id, debate: entry, savedAt: Date.now() };
+    const ix = list.findIndex((e) => e && e.id === entry.id);
+    if (ix >= 0) list[ix] = record;
+    else list.unshift(record);
+    await chrome.storage.local.set({ [KEY_HISTORY]: list.slice(0, MAX_HISTORY) });
+  } catch (e) { /* history is best-effort */ }
+}
+
+/* ---------- completion notification ---------- */
+
+function notifyDebateDone() {
+  try {
+    if (settings && settings.notifyOnDone === false) return;
+    if (!state || (state.status !== 'done' && state.status !== 'error')) return;
+    if (typeof chrome === 'undefined' || !chrome.notifications || !chrome.notifications.create) return;
+    const lang = uiLang();
+    const q = String(state.question || '').slice(0, 80);
+    const message = state.status === 'done'
+      ? I18N.t(lang, 'notif.done', { question: q })
+      : I18N.t(lang, 'notif.failed', { question: q });
+    chrome.notifications.create('council-done', {
+      type: 'basic',
+      iconUrl: 'icons/icon128.png',
+      title: I18N.t(lang, 'app.name'),
+      message,
+      priority: 0
+    });
+  } catch (e) { /* notifications are best-effort */ }
 }
 
 function broadcast(force) {
@@ -305,6 +365,12 @@ function sendToTab(tabId, msg, timeoutMs) {
 async function checkReadiness(aiId) {
   const tabId = state.tabs[aiId];
   if (!tabId) return { ok: false, error: 'err.tab-not-open' };
+  return probeAdapter(aiId, tabId);
+}
+
+/* Readiness of one model on a specific tab (health check and auto-fix
+ * use it with tabs that are not part of the current debate). */
+async function probeAdapter(aiId, tabId) {
   await waitForTabComplete(tabId, 20000);
   const mm = await tabHostMismatch(tabId, aiId);
   if (mm.mismatch) return { ok: false, loggedIn: false, inputFound: false, inputEnabled: false, error: 'err.wrong-tab', errorParams: { url: mm.url } };
@@ -313,6 +379,25 @@ async function checkReadiness(aiId) {
   const res = await sendToTab(tabId, { type: 'council:readiness' }, 10000);
   if (!res) return { ok: false, loggedIn: false, inputFound: false, inputEnabled: false, error: 'err.no-response' };
   return res;
+}
+
+/* An already-open tab on the adapter's site, if any. */
+async function findTabForHost(host) {
+  try {
+    const tabs = await chrome.tabs.query({ url: '*://' + host + '/*' });
+    return tabs && tabs.length ? tabs[0].id : null;
+  } catch (e) { return null; }
+}
+
+/* Open the adapter's site in a background tab (inactive), for the
+ * health check and the automatic selector fix. */
+async function openAdapterTab(aiId) {
+  const adapter = getAdapter(aiId);
+  if (!adapter) return null;
+  try {
+    const tab = await chrome.tabs.create({ url: adapter.url, active: false });
+    return tab && tab.id;
+  } catch (e) { return null; }
 }
 
 /* ---------- sending prompts ---------- */
@@ -448,6 +533,10 @@ async function runPhase(phaseIndex) {
   );
   log('info', null, 'log.phaseStarted', { label: phase.label });
   const jobs = activeIds.map(async (aiId) => {
+    // Resume: an AI that already has a finished answer for this phase
+    // is not asked again.
+    const doneAlready = (state.answers[phaseIndex] || {})[aiId];
+    if (doneAlready && doneAlready.status === 'done') return doneAlready;
     let prompt;
     if (phase.kind === 'opening') {
       prompt = buildOpeningPrompt(scenario, state.question, state.debateLang, currentOutputInstruction());
@@ -468,9 +557,9 @@ async function runPhase(phaseIndex) {
     // Later rounds never clear: the box is empty after a sent message.
     const res = await safeSendToAI(aiId, prompt, phaseIndex, phase.kind === 'opening' ? { clearFirst: true } : null);
     // The answer event may already have applied this result (idempotent
-    // apply); only apply here when no answer is stored yet.
+    // apply); only apply here when no finished answer is stored yet.
     const existing = (state.answers[phaseIndex] || {})[aiId];
-    if (!existing) {
+    if (!existing || existing.status !== 'done') {
       const jobEntry = (state.pendingJobs || []).find((j) => j.aiId === aiId && j.phaseIndex === phaseIndex);
       applyAnswer(aiId, phaseIndex, res, jobEntry ? jobEntry.jobId : null);
     }
@@ -616,25 +705,59 @@ async function runSynthesis() {
   broadcast(true);
 }
 
-async function runDebate() {
+async function runDebate(opts) {
   const epoch = debateEpoch;
+  const resume = !!(opts && opts.resume);
   const scenario = getScenarioRecord(state.scenarioId);
-  state.phases = buildPhaseList(scenario, state.roundsOverride, state.debateLang);
-  state.status = 'running';
-  state.startedAt = Date.now();
-  state.answers = {};
-  state.synthesis = null;
+  if (!resume) {
+    state.phases = buildPhaseList(scenario, state.roundsOverride, state.debateLang);
+    state.status = 'running';
+    state.startedAt = Date.now();
+    state.answers = {};
+    state.synthesis = null;
+    log('info', null, 'log.debateStarted', {
+      scenario: scenarioField(scenario, 'name', uiLang()),
+      participants: state.participantIds.map(adapterName).join(uiLang() === 'fa' ? '، ' : ', ')
+    });
+  } else {
+    if (!state.phases || !state.phases.length) return;
+    state.status = 'running';
+    // Re-open windows for participants whose tabs are gone, then
+    // re-check readiness, so a debate interrupted by a restart can
+    // continue from the phase it stopped in.
+    const bounds = gridBounds(state.participantIds.length, state.screen);
+    for (let i = 0; i < state.participantIds.length; i++) {
+      const id = state.participantIds[i];
+      let alive = false;
+      if (state.tabs[id]) {
+        try { const t = await chrome.tabs.get(state.tabs[id]); alive = !!(t && t.id); } catch (e) { alive = false; }
+      }
+      if (!alive) {
+        try { state.tabs[id] = await openAIWindow(id, bounds[i], {}); } catch (e) { state.tabs[id] = null; }
+      }
+    }
+    const readiness = {};
+    for (const id of state.participantIds) readiness[id] = await checkReadiness(id);
+    state.readiness = readiness;
+    const readyCount = state.participantIds.filter((id) => readiness[id] && readiness[id].ok).length;
+    if (readyCount < 2) {
+      state.status = 'error';
+      state.error = 'err.tooFewReady';
+      log('error', null, 'log.tooFewActive');
+      saveNow();
+      broadcast(true);
+      return;
+    }
+    log('info', null, 'log.resumed');
+  }
+  debateRunning = true;
   chrome.alarms.create('council-keepalive', { periodInMinutes: 1 });
-  log('info', null, 'log.debateStarted', {
-    scenario: scenarioField(scenario, 'name', uiLang()),
-    participants: state.participantIds.map(adapterName).join(uiLang() === 'fa' ? '، ' : ', ')
-  });
   broadcast(true);
   try {
-    for (let i = 0; i < state.phases.length; i++) {
+    for (let i = resume ? Math.max(0, state.currentPhase) : 0; i < state.phases.length; i++) {
       state.currentPhase = i;
       const okCount = await runPhase(i);
-      if (epoch !== debateEpoch) return; // reset mid-debate: stop quietly
+      if (epoch !== debateEpoch) { debateRunning = false; return; } // reset mid-debate: stop quietly
       const totalDone = Object.values(state.answers).reduce(
         (s, round) => s + Object.values(round).filter((a) => a.status === 'done').length, 0);
       const remaining = state.participantIds.filter(
@@ -652,9 +775,9 @@ async function runDebate() {
         break;
       }
     }
-    if (epoch !== debateEpoch) return;
+    if (epoch !== debateEpoch) { debateRunning = false; return; }
     await runSynthesis();
-    if (epoch !== debateEpoch) return;
+    if (epoch !== debateEpoch) { debateRunning = false; return; }
     state.status = 'done';
     state.finishedAt = Date.now();
     log('info', null, 'log.debateDone');
@@ -665,10 +788,14 @@ async function runDebate() {
     log('error', null, state.error);
   }
   try { chrome.alarms.clear('council-keepalive'); } catch (e) {}
-  // Save the finished debate for export/print.
+  // Save the finished debate for export/print, add it to the history,
+  // and (unless disabled) notify that it is done.
   try {
     await chrome.storage.local.set({ [KEY_LAST]: state });
   } catch (e) {}
+  debateRunning = false;
+  await saveToHistory(state);
+  notifyDebateDone();
   saveNow();
   broadcast(true);
 }
@@ -678,6 +805,7 @@ async function runDebate() {
 function newState(config) {
   return {
     version: 1,
+    id: 'd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
     status: 'idle',
     question: config.question || '',
     scenarioId: config.scenarioId || 'critique',
@@ -952,8 +1080,120 @@ async function handlePanelMessage(msg) {
           return { ok: false, error: 'err.notReady', errorParams: { names: notReady.map(adapterName).join(uiLang() === 'fa' ? '، ' : ', ') } };
         }
       }
+      if (debateRunning) return { ok: false, error: 'err.alreadyRunning' };
       runDebate(); // async; progress arrives via state broadcasts
       return { ok: true };
+    }
+
+    case 'council:resume': {
+      // Continue a debate interrupted mid-run (worker restart, Chrome
+      // closed): re-open missing windows, re-check readiness, and run
+      // from the phase it stopped in, keeping finished answers.
+      if (!state || !state.phases || !state.phases.length) return { ok: false, error: 'err.noDebate' };
+      if (state.status === 'done') return { ok: false, error: 'err.alreadyDone' };
+      if (debateRunning) return { ok: false, error: 'err.alreadyRunning' };
+      if (state.status !== 'running' && state.status !== 'error') return { ok: false, error: 'err.notResumable' };
+      runDebate({ resume: true }); // async; progress arrives via state broadcasts
+      return { ok: true };
+    }
+
+    case 'council:getHistory': {
+      try {
+        const res = await chrome.storage.local.get([KEY_HISTORY]);
+        const list = Array.isArray(res[KEY_HISTORY]) ? res[KEY_HISTORY] : [];
+        return { ok: true, history: list };
+      } catch (e) {
+        return { ok: true, history: [] };
+      }
+    }
+
+    case 'council:deleteHistory': {
+      try {
+        const res = await chrome.storage.local.get([KEY_HISTORY]);
+        let list = Array.isArray(res[KEY_HISTORY]) ? res[KEY_HISTORY] : [];
+        if (msg.id) list = list.filter((e) => e && e.id !== msg.id);
+        else list = [];
+        await chrome.storage.local.set({ [KEY_HISTORY]: list });
+        return { ok: true, history: list };
+      } catch (e) {
+        return { ok: false, error: 'err.generic' };
+      }
+    }
+
+    case 'council:testAllAdapters': {
+      // Health check for all ten models: re-use an open tab for the
+      // site when there is one, otherwise open a background tab (left
+      // open afterwards). Progress arrives per model.
+      const results = {};
+      for (const a of AI_ADAPTERS) {
+        try {
+          let tabId = await findTabForHost(a.host);
+          let opened = false;
+          if (!tabId) { tabId = await openAdapterTab(a.id); opened = true; }
+          if (!tabId) {
+            results[a.id] = { ok: false, error: 'err.tab-not-open' };
+          } else {
+            const r = await probeAdapter(a.id, tabId);
+            results[a.id] = Object.assign({ openedTab: opened }, r);
+          }
+        } catch (e) {
+          results[a.id] = { ok: false, error: 'err.generic' };
+        }
+        try { chrome.runtime.sendMessage({ type: 'council:healthProgress', aiId: a.id, result: results[a.id] }); } catch (e) { /* panel may be closed */ }
+      }
+      return { ok: true, results };
+    }
+
+    case 'council:autoFixAdapter': {
+      // Automatic selector fix: discover the composer's selectors on the
+      // live page by trial and error, prepend them to the saved
+      // overrides (the old ones stay as fallbacks), and verify with a
+      // fresh selector test.
+      const aiId = msg.aiId;
+      const adapter = getAdapter(aiId);
+      if (!adapter) return { ok: false, error: 'err.unknownAdapter' };
+      let tabId = await findTabForHost(adapter.host);
+      if (!tabId) tabId = await openAdapterTab(aiId);
+      if (!tabId) return { ok: false, error: 'err.tab-not-open' };
+      await waitForTabComplete(tabId, 20000);
+      const mm = await tabHostMismatch(tabId, aiId);
+      if (mm.mismatch) return { ok: false, error: 'err.wrong-tab', errorParams: { url: mm.url } };
+      let alive = await ensureContentScript(tabId);
+      if (!alive) return { ok: false, error: 'err.not-connected' };
+      let found = await sendToTab(tabId, { type: 'council:discoverSelectors' }, 20000);
+      if (!found) {
+        await ensureContentScript(tabId);
+        found = await sendToTab(tabId, { type: 'council:discoverSelectors' }, 20000);
+      }
+      if (!found || !found.ok) return { ok: false, error: (found && found.error) || 'err.no-response' };
+      if (found.loggedIn === false) return { ok: false, error: 'err.notLoggedIn', discovery: found };
+      const FIXABLE = ['input', 'sendButton', 'answerItem', 'answerContainer'];
+      const applied = {};
+      const res = await chrome.storage.local.get([KEY_OVERRIDES]);
+      const all = (res && res[KEY_OVERRIDES]) || {};
+      const rec = Object.assign({}, all[aiId] || {});
+      for (const f of FIXABLE) {
+        const d = found.fields && found.fields[f];
+        if (d && d.selector) {
+          const prev = Array.isArray(rec[f]) ? rec[f].slice() : [];
+          rec[f] = [d.selector].concat(prev.filter((s) => s !== d.selector));
+          applied[f] = d;
+        }
+      }
+      if (!Object.keys(applied).length) return { ok: false, error: 'err.autofixNothingFound', discovery: found };
+      all[aiId] = rec;
+      await chrome.storage.local.set({ [KEY_OVERRIDES]: all });
+      // The content script re-reads overrides on storage change; give
+      // it a moment, then verify with a fresh selector test.
+      await new Promise((r) => setTimeout(r, 600));
+      let verified = null;
+      try { verified = await sendToTab(tabId, { type: 'council:testSelectors' }, 10000); } catch (e) { verified = null; }
+      // Verified means the two fields a debate cannot run without now
+      // match: the composer and the send button.
+      const verifiedOk = !!(verified && verified.fields &&
+        verified.fields.input && verified.fields.input.matched &&
+        verified.fields.sendButton && verified.fields.sendButton.matched);
+      return { ok: true, applied, verified: verifiedOk, test: verified || null, discovery: found };
     }
 
     case 'council:reset': {
@@ -1047,6 +1287,8 @@ async function handlePanelMessage(msg) {
       state.status = 'done';
       state.finishedAt = Date.now();
       try { await chrome.storage.local.set({ [KEY_LAST]: state }); } catch (e) {}
+      await saveToHistory(state);
+      notifyDebateDone();
       saveNow();
       broadcast(true);
       return { ok: true };
@@ -1175,6 +1417,21 @@ chrome.runtime.onInstalled.addListener(() => {
   loadScenarioRecords();
 });
 
+/* Clicking the "debate finished" notification brings the panel forward. */
+try {
+  if (chrome.notifications && chrome.notifications.onClicked) {
+    chrome.notifications.onClicked.addListener((id) => {
+      if (id !== 'council-done') return;
+      try { chrome.notifications.clear(id); } catch (e) { /* ignore */ }
+      try {
+        chrome.windows.getLastFocused((w) => {
+          if (w && w.id) chrome.sidePanel.open({ windowId: w.id }).catch(() => {});
+        });
+      } catch (e) { /* ignore */ }
+    });
+  }
+} catch (e) { /* notifications unavailable */ }
+
 /* Node export for unit tests (build/tests/test-reset.js stubs chrome and
  * wires the classic-script globals before requiring this file). */
 if (typeof module !== 'undefined' && module.exports) {
@@ -1183,8 +1440,12 @@ if (typeof module !== 'undefined' && module.exports) {
     resetNeedsConfirm,
     resetDebate,
     handlePanelMessage,
+    trimDebateForHistory,
+    saveToHistory,
     _setStateForTest: (s) => { state = s; },
     _getStateForTest: () => state,
-    _setSettingsForTest: (s) => { settings = Object.assign(settings, s); }
+    _setSettingsForTest: (s) => { settings = Object.assign(settings, s); },
+    _setDebateRunningForTest: (v) => { debateRunning = !!v; },
+    _getDebateRunningForTest: () => debateRunning
   };
 }

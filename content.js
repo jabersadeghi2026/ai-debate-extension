@@ -487,6 +487,186 @@
     return { ok: true, adapterId: adapter.id, fields };
   }
 
+  /* ---------- automatic selector discovery ---------- */
+
+  /* Build a specific, stable CSS selector for an element, preferring
+   * stable attributes (data-testid, aria-label, id) over positional
+   * selectors. Generated-looking class names (css-*, hashes) are
+   * skipped: they change on every deploy. Returns null when nothing
+   * usable exists. */
+  function selectorFor(el) {
+    try {
+      if (!el || !el.tagName) return null;
+      const tag = String(el.tagName).toLowerCase();
+      const attr = (name) => { try { return el.getAttribute ? el.getAttribute(name) : null; } catch (e) { return null; } };
+      const testid = attr('data-testid');
+      if (testid) return tag + '[data-testid="' + String(testid).replace(/"/g, '\\"') + '"]';
+      const aria = attr('aria-label');
+      if (aria) return tag + '[aria-label="' + String(aria).replace(/"/g, '\\"') + '"]';
+      const id = el.id;
+      if (id && /^[A-Za-z][\w:.-]*$/.test(id)) {
+        try { if (document.querySelectorAll('#' + id).length === 1) return '#' + id; } catch (e) { /* fall through */ }
+      }
+      const cls = (el.className && typeof el.className === 'string') ? el.className.split(/\s+/).filter(Boolean) : [];
+      for (const c of cls) {
+        if (!/^[\w-]+$/.test(c) || c.length > 40) continue;
+        if (/^(css-|[a-z]{1,2}-[0-9a-f]{5,}|[0-9a-f]{6,}$)/i.test(c)) continue; // generated hash
+        try { if (document.querySelectorAll(tag + '.' + c).length === 1) return tag + '.' + c; } catch (e) { /* next */ }
+      }
+      let node = el;
+      for (let d = 0; d < 3 && node; d++) {
+        const p = node.parentElement;
+        if (!p) break;
+        const pid = p.id;
+        if (pid && /^[A-Za-z][\w:.-]*$/.test(pid)) {
+          try { if (document.querySelectorAll('#' + pid + ' ' + tag).length >= 1) return '#' + pid + ' ' + tag; } catch (e) { /* next */ }
+        }
+        node = p;
+      }
+      return tag; // last resort: the tag itself
+    } catch (e) { return null; }
+  }
+
+  function getAttr(el, name) {
+    try { return el && el.getAttribute ? el.getAttribute(name) : null; } catch (e) { return null; }
+  }
+
+  /* Composer discovery: visible editables, scored by position (the
+   * composer sits at the bottom), hint text, and size. */
+  function discoverInput() {
+    let cands = [];
+    try {
+      cands = Array.from(document.querySelectorAll(
+        'div[contenteditable="true"], textarea, input[type="text"], input:not([type])'
+      )).filter((el) => isVisible(el) && !el.disabled && getAttr(el, 'readonly') === null);
+    } catch (e) { cands = []; }
+    const H = (typeof window !== 'undefined' && window.innerHeight) || 900;
+    const scored = cands.map((el) => {
+      let score = 0;
+      try {
+        const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (r) {
+          if (r.top > H * 0.55) score += 3;
+          score += Math.min(2, Math.floor(((r.width || 0) * (r.height || 0)) / 20000));
+        }
+      } catch (e) { /* ignore */ }
+      const hint = String(getAttr(el, 'placeholder') || getAttr(el, 'aria-label') || '').toLowerCase();
+      if (/(message|prompt|ask|chat|type|write|send|سوال|پیام|بنویس)/.test(hint)) score += 3;
+      if (el.tagName === 'TEXTAREA') score += 1;
+      return { el, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    if (!scored.length) return { found: false, reason: 'no-input', count: 0 };
+    const selector = selectorFor(scored[0].el);
+    if (!selector) return { found: false, reason: 'no-selector', count: scored.length };
+    return { selector, confidence: scored[0].score >= 4 ? 'high' : 'medium', score: scored[0].score, count: scored.length };
+  }
+
+  /* Send-button discovery: buttons in the composer's form (or its
+   * closest container) that look like a send action. */
+  function discoverSendButton(inputEl) {
+    let scope = null;
+    if (inputEl) {
+      try {
+        scope = inputEl.form ||
+          (inputEl.closest ? inputEl.closest('form') : null) ||
+          (inputEl.parentElement && inputEl.parentElement.parentElement) ||
+          (typeof document !== 'undefined' ? document.body : null);
+      } catch (e) { scope = null; }
+    }
+    let btns = [];
+    try {
+      btns = Array.from((scope || document).querySelectorAll('button, [role="button"], input[type="submit"]'))
+        .filter((el) => isVisible(el) && !el.disabled);
+    } catch (e) { btns = []; }
+    const scored = btns.map((el) => {
+      let score = 0;
+      const label = String(getAttr(el, 'aria-label') || getAttr(el, 'title') || '') + ' ' +
+        String((el.innerText || el.textContent || ''));
+      if (/(send|submit|arrow|ارسال)/i.test(label)) score += 4;
+      if (el.type === 'submit') score += 2;
+      return { el, score };
+    }).filter((c) => c.score > 0);
+    scored.sort((a, b) => b.score - a.score);
+    if (!scored.length) return { found: false, reason: 'no-send-button', count: btns.length };
+    const selector = selectorFor(scored[0].el);
+    if (!selector) return { found: false, reason: 'no-selector', count: btns.length };
+    return { selector, confidence: scored[0].score >= 4 ? 'high' : 'medium', score: scored[0].score, count: btns.length };
+  }
+
+  /* Answer discovery: assistant message elements first (role
+   * attributes), then the last large text block in <main>. When the
+   * chat is empty there is nothing to discover. */
+  function discoverAnswer() {
+    let roleCands = [];
+    try {
+      roleCands = Array.from(document.querySelectorAll('[data-message-author-role="assistant"], [data-role="assistant"], article'))
+        .filter((el) => isVisible(el) && (el.innerText || '').trim().length > 120);
+    } catch (e) { roleCands = []; }
+    if (roleCands.length) {
+      const selector = selectorFor(roleCands[0]);
+      if (selector) return { selector, confidence: 'high', count: roleCands.length };
+    }
+    let root = null;
+    try { root = document.querySelector('main') || document.body; } catch (e) { root = null; }
+    if (root) {
+      let blocks = [];
+      try {
+        blocks = Array.from(root.querySelectorAll('div, article, section'))
+          .filter((el) => isVisible(el) && (el.innerText || '').trim().length > 120);
+      } catch (e) { blocks = []; }
+      if (blocks.length) {
+        const selector = selectorFor(blocks[blocks.length - 1]);
+        if (selector) return { selector, confidence: 'medium', count: blocks.length };
+      }
+    }
+    return { found: false, reason: 'no-messages', count: 0 };
+  }
+
+  /* The stop button only exists while an answer is generating, so it
+   * can never be discovered from an idle page; the login selectors are
+   * only needed while logged out. Both are reported, never guessed. */
+  function discoverSelectors() {
+    if (!adapter) return { ok: false, error: 'این سایت پشتیبانی نمی‌شود', adapterId: null };
+    const input = findInput();
+    const loginHit = findFirst(adapter.loginOut || []);
+    const loginTextHit = pageHasText(adapter.loginText || []);
+    const loggedIn = !loginHit.el && !loginTextHit && !!input.el;
+    const inputDisc = discoverInput();
+    let inputEl = input.el || null;
+    if (inputDisc.selector) {
+      try { inputEl = document.querySelector(inputDisc.selector) || inputEl; } catch (e) { /* keep the found input */ }
+    }
+    const sendDisc = discoverSendButton(inputEl);
+    const answerDisc = discoverAnswer();
+    let containerDisc = { found: false, reason: 'no-container' };
+    try {
+      if (document.querySelector('main')) containerDisc = { selector: 'main', confidence: 'medium' };
+    } catch (e) { /* ignore */ }
+    const shape = (d) => d.selector
+      ? { selector: d.selector, confidence: d.confidence }
+      : { found: false, reason: d.reason };
+    return {
+      ok: true,
+      adapterId: adapter.id,
+      loggedIn,
+      fields: {
+        input: shape(inputDisc),
+        sendButton: shape(sendDisc),
+        stopButton: { found: false, reason: 'not-generating' },
+        answerItem: shape(answerDisc),
+        answerContainer: shape(containerDisc),
+        loginOut: { found: false, reason: 'not-needed' },
+        loginText: { found: false, reason: 'not-needed' }
+      },
+      tried: {
+        input: inputDisc.count || 0,
+        sendButton: sendDisc.count || 0,
+        answerItem: answerDisc.count || 0
+      }
+    };
+  }
+
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || typeof msg.type !== 'string' || !msg.type.startsWith('council:')) return false;
     if (!adapter) pickAdapter();
@@ -505,6 +685,10 @@
     }
     if (msg.type === 'council:testSelectors') {
       sendResponse(testSelectors());
+      return false;
+    }
+    if (msg.type === 'council:discoverSelectors') {
+      sendResponse(discoverSelectors());
       return false;
     }
     if (msg.type === 'council:abort') {
@@ -572,6 +756,11 @@
       clearInputVerified,
       findInputCandidates,
       sendPrompt,
+      selectorFor,
+      discoverInput,
+      discoverSendButton,
+      discoverAnswer,
+      discoverSelectors,
       _setAdapterForTest: (a) => { adapter = a; }
     };
   }

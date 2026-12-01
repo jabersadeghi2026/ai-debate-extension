@@ -85,6 +85,14 @@
     </div>
   </div>
 
+  <div id="resumeBanner" class="card confirm-box" hidden>
+    <p id="resumeBannerText"></p>
+    <div class="btn-row">
+      <button id="resumeBtn" class="primary-btn" type="button" data-i18n="main.resume">ادامه مناظره نیمه‌کاره</button>
+      <button id="resumeDiscardBtn" class="secondary-btn" type="button" data-i18n="main.resumeDiscard">شروع تازه</button>
+    </div>
+  </div>
+
   <section id="preflightSection" class="card" hidden>
     <h2 data-i18n="main.preflightTitle">آماده‌بودن مدل‌ها</h2>
     <ul id="preflightList" class="checklist"></ul>
@@ -110,11 +118,20 @@
     <div class="btn-row wrap">
       <button id="downloadDocxBtn" class="primary-btn" type="button" data-i18n="main.downloadWord">دانلود Word</button>
       <button id="printBtn" class="secondary-btn" type="button" data-i18n="main.print">چاپ</button>
+      <button id="copyTranscriptBtn" class="secondary-btn" type="button" data-i18n="main.copyTranscript">کپی رونوشت</button>
+      <button id="downloadJsonBtn" class="secondary-btn" type="button" data-i18n="main.downloadJson">دانلود JSON</button>
       <button id="downloadLogBtn" class="secondary-btn" type="button" data-i18n="main.downloadLog">دانلود گزارش خطا</button>
       <button id="closeWindowsBtn" class="secondary-btn" type="button" data-i18n="main.closeWindows">بستن پنجره‌های مناظره</button>
       <button id="retrySynthBtn" class="secondary-btn" type="button" hidden data-i18n="main.retrySynth">تلاش دوباره برای جمع‌بندی</button>
     </div>
   </section>
+
+  <div id="historyBanner" class="card confirm-box" hidden>
+    <p id="historyBannerText"></p>
+    <div class="btn-row">
+      <button id="historyBackBtn" class="primary-btn" type="button" data-i18n="history.back">بازگشت به مناظره جاری</button>
+    </div>
+  </div>
 </main>
 
 <!-- ===== Menu modal ===== -->
@@ -128,6 +145,8 @@
       <button type="button" data-open="scenariosModal" data-i18n="menu.scenarios">سناریوها</button>
       <button type="button" data-open="adaptersModal" data-i18n="menu.adapters">هوش مصنوعی‌ها و نشانه‌ها</button>
       <button type="button" data-open="outputModal" data-i18n="menu.output">تنظیمات خروجی</button>
+      <button type="button" id="historyMenuBtn" data-open="historyModal" data-i18n="menu.history">تاریخچه مناظره‌ها</button>
+      <button type="button" data-open="healthModal" data-i18n="menu.health">سلامت مدل‌ها</button>
       <button type="button" data-open="logModal" data-i18n="menu.log">لاگ فعالیت</button>
       <button type="button" data-open="aboutModal" data-i18n="menu.about">درباره</button>
       <button type="button" id="popoutBtn" data-i18n="menu.popout">پنجره شناور</button>
@@ -203,6 +222,7 @@
       <select id="adapterSelect"></select>
       <button id="adapterModeBtn" class="secondary-btn" type="button" data-i18n="adapter.advanced">حالت پیشرفته</button>
       <button id="adapterTestBtn" class="secondary-btn" type="button" data-i18n="adapter.test">تست نشانه‌ها</button>
+      <button id="adapterAutoFixBtn" class="secondary-btn" type="button" data-i18n="adapter.autoFix">اصلاح خودکار</button>
       <button id="adapterResetBtn" class="secondary-btn" type="button" data-i18n="adapter.reset">بازگشت به پیش‌فرض</button>
     </div>
     <p class="muted small" data-i18n="adapter.help">حالت ساده: فقط تست و بازگشت به پیش‌فرض. حالت پیشرفته: ویرایش مستقیم نشانه‌ها (هر خط یک نشانه CSS). اگر سایت ظاهرش را عوض کرده باشد، تغییرهای کوچک از اینجا درست می‌شود؛ بازطراحی کامل نیاز به آپدیت کد دارد.</p>
@@ -233,11 +253,45 @@
       <label><span data-i18n="output.debateLang">زبان مناظره و گزارش</span>
         <select id="outReportLang"></select>
       </label>
+      <label class="check"><input id="outNotify" type="checkbox"><span data-i18n="output.notify">اعلان پایان مناظره (نوتیف کروم وقتی مناظره تمام شد)</span></label>
     </div>
     <div class="btn-row">
       <button id="outputSaveBtn" class="primary-btn" type="button" data-i18n="output.save">ذخیره</button>
     </div>
     <p id="outputMsg" class="muted" hidden></p>
+  </div>
+</div>
+
+<!-- ===== History modal ===== -->
+<div id="historyModal" class="modal" hidden>
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h2 data-i18n="history.title">تاریخچه مناظره‌ها</h2>
+      <button class="icon-btn modal-close" type="button" data-close="historyModal" data-i18n-aria="menu.close" aria-label="بستن">✕</button>
+    </div>
+    <p class="muted small" data-i18n="history.help">تا ۱۰ مناظره آخر نگه داشته می‌شود. «مشاهده» آن را به‌صورت فقط‌خواندنی نشان می‌دهد؛ «دانلود Word» همان مناظره را دوباره می‌سازد.</p>
+    <div id="historyList"></div>
+    <div class="btn-row">
+      <button id="historyClearBtn" class="danger-btn" type="button" data-i18n="history.clearAll">پاک کردن همه</button>
+    </div>
+    <p id="historyMsg" class="muted" hidden></p>
+  </div>
+</div>
+
+<!-- ===== Health modal ===== -->
+<div id="healthModal" class="modal" hidden>
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h2 data-i18n="health.title">سلامت مدل‌ها</h2>
+      <button class="icon-btn modal-close" type="button" data-close="healthModal" data-i18n-aria="menu.close" aria-label="بستن">✕</button>
+    </div>
+    <p class="muted small" data-i18n="health.help">وضعیت هر ۱۰ مدل را با یک دکمه چک می‌کند؛ برای سایتی که تب باز ندارد، یک تب پس‌زمینه باز می‌شود و باز می‌ماند.</p>
+    <div class="btn-row">
+      <button id="healthTestAllBtn" class="primary-btn" type="button" data-i18n="health.testAll">تست همه مدل‌ها</button>
+    </div>
+    <div id="healthList"></div>
+    <div id="healthResult" class="test-result" hidden></div>
+    <p id="healthMsg" class="muted" hidden></p>
   </div>
 </div>
 

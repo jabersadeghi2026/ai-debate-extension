@@ -236,9 +236,9 @@ function finishedDebateState() {
 
   /* 8. Version + new i18n keys exist in both languages. */
   const manifest = JSON.parse(fs.readFileSync(__dirname + '/../../manifest.json', 'utf8'));
-  check(manifest.version === '0.2.7', 'manifest version is 0.2.7');
-  check(I18N.t('fa', 'app.version') === '۰٫۲٫۷', 'fa app.version is ۰٫۲٫۷');
-  check(I18N.t('en', 'app.version') === '0.2.7', 'en app.version is 0.2.7');
+  check(manifest.version === '0.2.8', 'manifest version is 0.2.8');
+  check(I18N.t('fa', 'app.version') === '۰٫۲٫۸', 'fa app.version is ۰٫۲٫۸');
+  check(I18N.t('en', 'app.version') === '0.2.8', 'en app.version is 0.2.8');
   for (const key of ['main.newTopic', 'main.newTopicReady', 'main.resetConfirm',
     'main.resetConfirmYes', 'main.resetConfirmNo', 'main.resetFailed',
     'err.resetNeedsConfirm', 'log.newTopic', 'about.creator', 'about.creatorName',
