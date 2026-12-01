@@ -1,11 +1,11 @@
 # Privacy Policy — AI Council (شورای هوش مصنوعی)
 
 Developer: Jaber Sadeghi — jabersadeghi2026@gmail.com
-Version covered: 0.2.6 · Last updated: 1 December 2026
+Version covered: 1.0.0 · Last updated: 1 December 2026
 
 ## What the extension does
 
-AI Council ("شورای هوش مصنوعی") lets you send one question to several AI chat websites you are already logged into (ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity, Copilot, Meta AI, Mistral, Qwen), pass their answers between them for critique rounds, and produce a final synthesis and a Word report.
+AI Council ("شورای هوش مصنوعی") lets you send one question to several AI chat websites you are already logged into (ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity, Copilot, Meta AI, Mistral, Qwen, Kimi), pass their answers between them for critique rounds, and produce a final synthesis and a Word report.
 
 ## Data the extension accesses
 
@@ -26,7 +26,7 @@ AI Council ("شورای هوش مصنوعی") lets you send one question to seve
 - `downloads` — to save the Word report and the error log you choose to download.
 - `alarms` — to time answer detection (detecting when a model has finished answering).
 - `notifications` — to show a Chrome notification when a debate you started finishes (optional; can be switched off in Output settings).
-- Host access is limited to the 10 AI chat sites listed above — not all websites.
+- Host access is limited to the 11 AI chat sites listed above — not all websites.
 
 ## Your choices
 

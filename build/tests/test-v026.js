@@ -398,10 +398,10 @@ const NEW_PROMPT = 'سوال تستی برای کاهش هزینه انرژی؟'
 
   /* ================= Part B: version + error keys ================= */
   const manifest = JSON.parse(fs.readFileSync(__dirname + '/../../manifest.json', 'utf8'));
-  check(manifest.version === '0.2.8', 'B1 manifest version is 0.2.8');
+  check(manifest.version === '1.0.0', 'B1 manifest version is 1.0.0');
   const I18N = require('../../i18n.js');
-  check(I18N.t('fa', 'app.version') === '۰٫۲٫۸', 'B2 fa app.version is ۰٫۲٫۸');
-  check(I18N.t('en', 'app.version') === '0.2.8', 'B3 en app.version is 0.2.8');
+  check(I18N.t('fa', 'app.version') === '۱٫۰٫۰', 'B2 fa app.version is ۱٫۰٫۰');
+  check(I18N.t('en', 'app.version') === '1.0.0', 'B3 en app.version is 1.0.0');
   check(I18N.errText({ errorKey: 'input-not-cleared' }, 'en') === 'Could not clear the message box',
     'B4 errText still resolves input-not-cleared in en (kept for old stored errors)');
   check(I18N.errText({ errorKey: 'input-not-cleared' }, 'fa') === 'کادر پیام خالی نشد',

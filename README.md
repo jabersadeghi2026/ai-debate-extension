@@ -58,11 +58,18 @@
 
 ## 🚀 قابلیت‌ها
 
+- **⚡ پیش‌تنظیم‌های آماده:** چهار ترکیب آماده (تصمیم فنی، بررسی ادعا، ایده‌یابی سریع، تحلیل عمیق) با یک کلیک؛ ترکیب خودتان را هم می‌توانید ذخیره کنید.
+- **🔁 اجرای دوباره با مدل‌های دیگر:** همان سوال و سناریو، با مدل‌های دیگر — برای مقایسه مستقیم.
+- **⏸️ توقف دستی:** وسط مناظره توقف بزنید، جواب‌ها را بخوانید، بعد از همان‌جا ادامه بدهید.
+- **📏 کنترل طول جواب:** کوتاه / متوسط / مفصل — سقف اکانت رایگان کمتر مصرف می‌شود.
+- **💾 پشتیبان‌گیری کامل:** همه تنظیمات، سناریوها، نشانه‌ها، پیش‌تنظیم‌ها و تاریخچه در یک فایل JSON؛ روی همین کروم یا یک کروم دیگر برگردانید.
+- **📝 خروجی Markdown:** گزارش کامل به صورت Markdown، آماده چسباندن در گیت‌هاب و Notion.
+- **📊 برآورد مصرف پیش از شروع:** پیش از شروع ببینید حدوداً چقدر کاراکتر در چند پیام فرستاده می‌شود.
 - **🕘 تاریخچه مناظره‌ها:** ۱۰ مناظره آخر نگه داشته می‌شود؛ هر
   کدام را فقط‌خواندنی ببینید، دوباره Word بگیرید یا حذف کنید.
 - **🔔 اعلان پایان مناظره:** وقتی مناظره تمام شد، نوتیف کروم با نام
   سوال می‌آید (از تنظیمات خروجی خاموش می‌شود).
-- **🩺 تست سلامت همه مدل‌ها:** با یک دکمه، هر ۱۰ مدل چک می‌شوند؛
+- **🩺 تست سلامت همه مدل‌ها:** با یک دکمه، هر ۱۱ مدل چک می‌شوند؛
   نتیجه هر مدل همان لحظه در جدول می‌آید.
 - **🔄 ادامه مناظره نیمه‌کاره:** اگر کروم وسط مناظره بسته شود،
   از همان دور ادامه می‌دهید؛ جواب‌های گرفته‌شده دوباره پرسیده
@@ -99,6 +106,7 @@
 | Meta AI | شرکت‌کننده و جمع‌بندی‌کننده |
 | Mistral (Le Chat) | شرکت‌کننده و جمع‌بندی‌کننده |
 | Qwen | شرکت‌کننده و جمع‌بندی‌کننده |
+| Kimi | شرکت‌کننده و جمع‌بندی‌کننده |
 
 ## 🎭 سناریوها
 
@@ -203,7 +211,7 @@
   دوباره Word و حذف.
 - 🔔 **اعلان پایان مناظره** — نوتیف کروم با نام سوال؛ قابل خاموش
   کردن از تنظیمات خروجی.
-- 🩺 **تست سلامت هر ۱۰ مدل با یک دکمه** — نتیجه هر مدل همان لحظه
+- 🩺 **تست سلامت هر ۱۱ مدل با یک دکمه** — نتیجه هر مدل همان لحظه
   در جدول می‌آید.
 - 🔄 **ادامه مناظره نیمه‌کاره** — بعد از بسته شدن کروم، از همان
   دور ادامه می‌دهید.
@@ -299,9 +307,19 @@ npx esbuild bundle-entry.js --bundle --format=iife --minify --outfile=../vendor/
 
 ## 📦 نسخه
 
+### ۱٫۰٫۰ — نسخه اول پایدار
+- **پیش‌تنظیم‌های آماده** (۴ ترکیب آماده + ذخیره ترکیب خودتان)
+- **اجرای دوباره با مدل‌های دیگر** (همان سوال و سناریو)
+- **توقف دستی** وسط مناظره و ادامه از همان‌جا
+- **کنترل طول جواب** (کوتاه / متوسط / مفصل)
+- **پشتیبان‌گیری کامل** تنظیمات، سناریوها، نشانه‌ها، پیش‌تنظیم‌ها و تاریخچه در یک فایل JSON
+- **خروجی Markdown** کنار Word و JSON
+- **برآورد مصرف پیش از شروع** (کاراکتر و تعداد پیام، تخمینی)
+- **Kimi** به‌عنوان یازدهمین مدل (نشانه‌ها به‌صورت آزمایشی؛ با «اصلاح خودکار» روی صفحه زنده درست می‌شود)
+
 ۰٫۲٫۸ — تاریخچه مناظره‌ها (۱۰ مورد آخر، با مشاهده، دانلود دوباره
 Word و حذف)؛ اعلان پایان مناظره (نوتیف کروم، قابل خاموش کردن از
-تنظیمات خروجی)؛ تست سلامت هر ۱۰ مدل با یک دکمه؛ ادامه مناظره
+تنظیمات خروجی)؛ تست سلامت هر ۱۱ مدل با یک دکمه؛ ادامه مناظره
 نیمه‌کاره بعد از بسته شدن کروم؛ اصلاح خودکار نشانه‌ها (کشف با
 سعی و خطا روی صفحه زنده سایت)؛ کپی رونوشت و دانلود JSON.
 
@@ -390,12 +408,19 @@ Tiled windows of the model sites (ChatGPT and Claude) side by side:
 
 ## 🚀 Features
 
+- **⚡ Quick presets:** four ready-made combinations (technical decision, fact check, quick brainstorm, deep analysis) in one click — and save your own.
+- **🔁 Re-run with other models:** the same question and scenario, with different models — for a direct comparison.
+- **⏸️ Manual pause:** pause mid-debate, read the answers, then resume from the same point.
+- **📏 Answer-length control:** short / medium / long — free-plan limits last longer.
+- **💾 Full backup:** all settings, scenarios, selectors, presets and history in one JSON file; restore on this Chrome or another one.
+- **📝 Markdown export:** the full report as Markdown, ready to paste into GitHub and Notion.
+- **📊 Pre-start usage estimate:** see roughly how many characters in how many messages will be sent, before you start.
 - **🕘 Debate history:** the last 10 debates are kept. View any of
   them read-only, download its Word report again, or delete it.
 - **🔔 Debate finished notification:** a Chrome notification with
   the question arrives when a debate ends (switch it off in Output
   settings).
-- **🩺 One-click health check for all models:** all 10 models are
+- **🩺 One-click health check for all models:** all 11 models are
   probed with one button, and each result lands in the table as soon
   as it is ready.
 - **🔄 Resume an interrupted debate:** if Chrome closes mid-debate,
@@ -433,6 +458,7 @@ Pick 2 to 4 models per debate:
 | Meta AI | Participant and synthesiser |
 | Mistral (Le Chat) | Participant and synthesiser |
 | Qwen | Participant and synthesiser |
+| Kimi | Participant and synthesiser |
 
 ## 🎭 Scenarios
 
@@ -536,7 +562,7 @@ Repo ZIP (latest `main`): [Download the ZIP](https://github.com/jabersadeghi2026
   re-download and delete.
 - 🔔 **Debate finished notification** — a Chrome notification with
   the question, switchable off in Output settings.
-- 🩺 **One-click health check for all 10 models** — each result lands
+- 🩺 **One-click health check for all 11 models** — each result lands
   in the table as soon as it is ready.
 - 🔄 **Resume an interrupted debate** — after Chrome closes, continue
   from the same round.
@@ -630,9 +656,19 @@ This project is released under the MIT License; see [LICENSE](LICENSE).
 
 ## 📦 Versions
 
+### 1.0.0 — first stable release
+- Quick presets (4 built-ins + save your own)
+- Re-run with other models (same question and scenario)
+- Manual pause mid-debate, resume from the same point
+- Answer-length control (short / medium / long)
+- Full backup and restore (settings, scenarios, selectors, presets, history in one JSON)
+- Markdown export alongside Word and JSON
+- Pre-start usage estimate (characters and message count)
+- Kimi as the 11th model (selectors are provisional; use Auto-fix on the live page)
+
 - **0.2.8** — Debate history (last 10, view / Word re-download /
   delete); debate finished notification; one-click health check for
-  all 10 models; resume an interrupted debate; automatic selector
+  all 11 models; resume an interrupted debate; automatic selector
   fix (trial-and-error discovery on the live page); copy transcript
   and JSON download.
 - **0.2.7** — Floating-window button on the main form corner and

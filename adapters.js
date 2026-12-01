@@ -1,4 +1,4 @@
-/* adapters.js — per-site selector configs for the 10 AI web chats.
+/* adapters.js — per-site selector configs for the 11 AI web chats.
  *
  * Classic script (no modules): defines a global `AI_ADAPTERS` used by the
  * content script, the background service worker (via importScripts) and the
@@ -13,6 +13,8 @@
  * known in late 2026. Providers redesign their chat UIs without notice, so
  * these need live testing against the real sites; the extension's settings
  * let the user edit every selector and test it against the open tab.
+ * Kimi (added in v1.0.0) ships with generic placeholder selectors only:
+ * use the "auto-fix" button on the live page to discover the real ones.
  */
 
 const AI_ADAPTERS = [
@@ -342,6 +344,43 @@ const AI_ADAPTERS = [
     ],
     loginOut: [],
     loginText: ['Log in'],
+    errorTexts: ['Something went wrong']
+  },
+  {
+    /* Kimi (Moonshot AI) — added in v1.0.0. Selectors are generic
+     * placeholders: the site's real composer was not verified live.
+     * Open kimi.com, log in, then use the "auto-fix" button in the
+     * adapter settings to discover the real selectors on the live page. */
+    id: 'kimi',
+    name: 'Kimi',
+    host: 'kimi.com',
+    url: 'https://www.kimi.com/',
+    newChatUrl: 'https://www.kimi.com/',
+    input: [
+      'textarea',
+      'div[contenteditable="true"]'
+    ],
+    sendButton: [
+      'button[type="submit"]',
+      'button[aria-label*="Send"]',
+      'button[aria-label*="send"]'
+    ],
+    stopButton: [
+      'button[aria-label*="Stop"]',
+      'button[aria-label*="stop"]'
+    ],
+    answerItem: [
+      'div[class*="message"]',
+      'main div'
+    ],
+    answerContainer: [
+      'main'
+    ],
+    loginOut: [
+      'a[href*="login"]',
+      'button[class*="login"]'
+    ],
+    loginText: ['Log in', 'Sign in'],
     errorTexts: ['Something went wrong']
   }
 ];

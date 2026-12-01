@@ -261,9 +261,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const tabsBefore = createdTabs.length;
   res = await B.handlePanelMessage({ type: 'council:testAllAdapters' });
   check(res && res.ok === true, 'A6 testAll succeeds');
-  check(res.results && Object.keys(res.results).length === 10, 'A6 testAll covers all 10 models');
+  check(res.results && Object.keys(res.results).length === 11, 'A6 testAll covers all 11 models');
   check(Object.values(res.results).every((r) => r.ok === true), 'A6 every model reports ready');
-  check(createdTabs.length - tabsBefore === 10, 'A6 a background tab is opened per model');
+  check(createdTabs.length - tabsBefore === 11, 'A6 a background tab is opened per model');
 
   /* A7. Auto-fix: discovery applies selectors, verifies, saves overrides. */
   discoveryMode = 'ok';
@@ -292,7 +292,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /* A9. Static: manifest version + the notifications permission. */
   const manifest = JSON.parse(fs.readFileSync('../manifest.json', 'utf8'));
-  check(manifest.version === '0.2.8', 'A9 manifest version is 0.2.8');
+  check(manifest.version === '1.0.0', 'A9 manifest version is 1.0.0');
   check(Array.isArray(manifest.permissions) && manifest.permissions.indexOf('notifications') !== -1,
     'A9 manifest requests the notifications permission');
 

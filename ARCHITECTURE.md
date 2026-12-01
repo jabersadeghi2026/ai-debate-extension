@@ -2,7 +2,7 @@
 
 # 🏛️ معماری شورای هوش مصنوعی
 
-### سند معماری اکستنشن کروم «شورای هوش مصنوعی» — نسخه فعلی: **۰٫۲٫۸**
+### سند معماری اکستنشن کروم «شورای هوش مصنوعی» — نسخه فعلی: **۱٫۰٫۰**
 
 [🌐 English](#architecture-english) · [فارسی](#معماری-شورای-هوش-مصنوعی)
 
@@ -141,8 +141,12 @@ flowchart TD
 | `council:stop` / `council:retry` / `council:skip` / `council:forceDone` | پنل → ورکر | توقف مناظره؛ تلاش دوباره، رد شدن یا اجباری تمام‌شده برای یک مدل |
 | `council:retrySynthesis` | پنل → ورکر | تلاش دوباره برای جمع‌بندی |
 | `council:resume` | پنل → ورکر | ادامه مناظره نیمه‌کاره از دوری که متوقف شده (بخش «قابلیت‌های ۰٫۲٫۸») |
+| `council:pauseDebate` / `council:resumeDebate` | پنل → ورکر | توقف دستی / ادامه مناظره در حال اجرا (بخش «قابلیت‌های ۱٫۰٫۰») |
+| `council:rerun` | پنل → ورکر | اجرای دوباره با همان سوال و سناریو و مدل‌های انتخاب‌شده (بخش «قابلیت‌های ۱٫۰٫۰») |
+| `council:getPresets` / `council:savePreset` / `council:deletePreset` | پنل → ورکر | خواندن / ذخیره / حذف پیش‌تنظیم‌ها؛ پیش‌تنظیم‌های آماده حذف نمی‌شوند (بخش «قابلیت‌های ۱٫۰٫۰») |
+| `council:exportBackup` / `council:importBackup` | پنل → ورکر | خروجی / ورودی کامل پشتیبان (تنظیمات، سناریوها، نشانه‌ها، پیش‌تنظیم‌ها، تاریخچه) (بخش «قابلیت‌های ۱٫۰٫۰») |
 | `council:getHistory` / `council:deleteHistory` | پنل → ورکر | خواندن تاریخچه مناظره‌ها / حذف یک مورد یا همه |
-| `council:testAllAdapters` | پنل → ورکر | تست سلامت هر ۱۰ مدل، با پیشرفت مدل‌به‌مدل |
+| `council:testAllAdapters` | پنل → ورکر | تست سلامت هر ۱۱ مدل، با پیشرفت مدل‌به‌مدل |
 | `council:autoFixAdapter` | پنل → ورکر | اصلاح خودکار نشانه‌های یک مدل با کشف روی صفحه زنده |
 | `council:reset` | پنل → ورکر | «موضوع جدید»: پاک کردن وضعیت و بستن تب‌های مناظره |
 | `council:closeWindows` | پنل → ورکر | بستن پنجره‌های مدل‌ها |
@@ -178,18 +182,19 @@ flowchart TD
 | کلید `storage.local` | محتوا |
 |---|---|
 | `councilState` | وضعیت کامل مناظره (`newState` در `background.js`: سوال، سناریو، شرکت‌کننده‌ها، دورها، جواب‌ها، وضعیت هر مدل، لاگ، خطا، زمان شروع/پایان) |
-| `councilSettings` | تنظیمات: زبان رابط کاربری، زبان گزارش، جمع‌بندی‌کننده پیش‌فرض، اندازه تکه‌های متن، دستورالعمل خروجی، فونت گزارش، اعلان پایان مناظره (`notifyOnDone`) |
+| `councilSettings` | تنظیمات: زبان رابط کاربری، زبان گزارش، جمع‌بندی‌کننده پیش‌فرض، اندازه تکه‌های متن، دستورالعمل خروجی، فونت گزارش، اعلان پایان مناظره (`notifyOnDone`)، طول جواب (`answerLength`: ‏`short` / ‏`medium` / ‏`long`) |
 | `scenarios` | رکوردهای سناریو (پیش‌فرض + سفارشی + ویرایش‌های کاربر) |
 | `adapterOverrides` | نشانه‌های ویرایش‌شده کاربر برای هر سایت |
 | `lastDebate` | مناظره تمام‌شده آخر، برای Word و چاپ |
 | `debateHistory` | تاریخچه مناظره‌ها: تا ۱۰ مناظره آخر، جدیدترین اول؛ هر رکورد `{ id, debate, savedAt }` که `debate` شکل کوتاه‌شده وضعیت تمام‌شده است (بدون تب/پنجره/کارهای در حال اجرا، لاگ تا ۱۰۰ خط) |
+| `councilPresets` | پیش‌تنظیم‌های سفارشی کاربر (آرایه؛ پیش‌تنظیم‌های آماده در کد هستند و ذخیره نمی‌شوند) |
 | `council:floatingWindowId` | شناسه پنجره شناور، اگر باز باشد |
 
 شکل وضعیت (`newState`): `id` (شناسه یکتای مناظره، برای
 تاریخچه)، `status` (`idle` و مراحل مناظره)،
 `question` ،`scenarioId` ،`participantIds` ،`synthesizer`
 (`auto` یا شناسه مدل)، `roundsOverride` ،`debateLang` ،`tabs` و
-`windows` (شناسه تب/پنجره هر مدل)، `readiness` ،`phases` ،
+`windows` (شناسه تب/پنجره هر مدل)، `readiness` ،`paused` (توقف دستی؛ حلقه اجرا بین دورها و پیش از جمع‌بندی منتظر می‌ماند) ،`phases` ،
 `currentPhase` ،`answers` ،`aiStatus` (به‌ازای هر مدل:
 `waiting` / `typing` / `done` / `error` / `skipped` / `dropped`)،
 `aiChars` ،`synthesis` ،`transcript` ،`pendingJobs` ،`log`
@@ -333,7 +338,7 @@ flowchart TD
 
 ### تست سلامت همه مدل‌ها
 
-دکمه «تست همه مدل‌ها» در منوی «سلامت مدل‌ها» هر ۱۰ مدل را
+دکمه «تست همه مدل‌ها» در منوی «سلامت مدل‌ها» هر ۱۱ مدل را
 یکی‌یکی چک می‌کند (`council:testAllAdapters`): برای هر سایت
 اول دنبال تب باز همان سایت می‌گردد (`findTabForHost`) و اگر
 نبود یک تب پس‌زمینه باز می‌کند (`openAdapterTab`) که بعداً هم
@@ -402,6 +407,40 @@ flowchart TD
 تب/پنجره/کارهای در حال اجرا را می‌گیرد
 (`trimDebateForDownload`). هر دو روی مناظره جاری و روی
 مناظره‌ای که از تاریخچه مشاهده می‌شود کار می‌کنند.
+
+## قابلیت‌های ۱٫۰٫۰
+
+### پیش‌تنظیم‌های آماده
+
+چهار ترکیب آماده در `BUILTIN_PRESETS` (`background.js`): تصمیم فنی (نقد؛ ChatGPT، Claude، Gemini)، بررسی ادعا (حقیقت‌یابی؛ Perplexity، ChatGPT، Gemini؛ جمع‌بندی‌کننده Perplexity)، ایده‌یابی سریع (بارش افکار؛ ChatGPT، Gemini)، تحلیل عمیق (Claude، ChatGPT، DeepSeek). هر پیش‌تنظیم سناریو، شرکت‌کننده‌ها، جمع‌بندی‌کننده و دورهای پاسخ را دارد — سوال هیچ‌وقت جزو پیش‌تنظیم نیست. پیش‌تنظیم‌های سفارشی کاربر در `councilPresets` ذخیره می‌شوند (`validatePreset` سناریو، تعداد مدل‌ها، جمع‌بندی‌کننده و دورها را چک می‌کند)؛ پیش‌تنظیم آماده را نمی‌توان حذف کرد. اعمال پیش‌تنظیم فقط فرم پنل را پر می‌کند؛ مناظره با دکمه شروع معمولی آغاز می‌شود.
+
+### اجرای دوباره با مدل‌های دیگر
+
+`council:rerun` (تابع `rerunDebate`): کارهای در حال اجرا را لغو و تب‌ها را می‌بندد و وضعیت تازه‌ای می‌سازد که سوال، سناریو، دورها، جمع‌بندی‌کننده و مدل‌های انتخاب‌شده را نگه می‌دارد — بدون پیش‌بررسی خودکار؛ پنل به فرم تنظیمات برمی‌گردد تا کاربر مدل‌ها را عوض کند و دوباره «شروع بررسی آماده‌بودن» را بزند. اگر مناظره تمام‌شده باشد، مثل «موضوع جدید» اول تایید می‌خواهد (`resetNeedsConfirm`).
+
+### توقف دستی
+
+`state.paused` در `newState`؛ دکمه «توقف موقت» در مانیتور زنده (`council:pauseDebate`) آن را روشن می‌کند و حلقه `runDebate` پیش از هر دور و پیش از جمع‌بندی در `waitWhilePaused` منتظر می‌ماند. «ادامه» (`council:resumeDebate`) با `releasePause` منتظر را آزاد می‌کند؛ «توقف» و «موضوع جدید» هم همان آزادسازی را می‌کنند تا مناظره متوقف‌شده هیچ‌وقت حلقه را قفل نکند. بعد از راه‌اندازی دوباره ورکر، ادامه مناظره نیمه‌کاره `paused` را صفر می‌کند.
+
+### کنترل طول جواب
+
+تنظیم `answerLength` (`short` / `medium` / `long`؛ پیش‌فرض `medium`) در «تنظیمات خروجی». `currentOutputInstruction` در `background.js` دستور طول (`lengthInstructionFor` در `scenarios.js`) را بعد از دستورالعمل خروجی به پرامپت‌های محتوا (دور اول، پاسخ، جمع‌بندی) اضافه می‌کند؛ `medium` چیزی اضافه نمی‌کند و رفتار قبلی عوض نمی‌شود.
+
+### پشتیبان‌گیری کامل
+
+`council:exportBackup` یک فایل JSON (`{ version: 1, app, exportedAt, data }`) می‌سازد با پنج بخش: `settings`، `scenarios`، `adapterOverrides`، `presets` (سفارشی)، `history`. `council:importBackup` شکل فایل را اعتبارسنجی می‌کند: تنظیمات فقط کلیدهای شناخته‌شده را می‌پذیرد (کلید ناشناخته حذف می‌شود)، سناریوها با `validateScenario` و پیش‌تنظیم‌ها با `validatePreset` چک می‌شوند، نشانه‌ها فقط برای مدل‌های موجود نگه داشته می‌شوند و تاریخچه به ۱۰ مورد بریده می‌شود. فایل نامعتبر با `err.backup.invalid` رد می‌شود و چیزی روی تنظیمات فعلی نوشته نمی‌شود.
+
+### خروجی Markdown
+
+`buildMarkdown` در `export.js` همان محتوای رونوشت را به Markdown می‌نویسد: تیتر `#`، دورها `##`، مدل‌ها `###`، جدول ادعاها با خط جداکننده `| --- |` و جمع‌بندی با `**جمع‌بندی‌کننده:**`. دکمه «دانلود Markdown» در بخش نتیجه فایل `monazere-YYYY-MM-DD.md` می‌سازد.
+
+### برآورد مصرف پیش از شروع
+
+`estimateDebate` در `scenarios.js` (تابع خالص، قابل تست): قالب‌های پرامپت را با سوال واقعی اندازه می‌گیرد؛ جواب‌هایی که هنوز وجود ندارند با فرض طول جواب (`LENGTH_ANSWER_CHARS`: کوتاه ۵۰۰، متوسط ۱۵۰۰، مفصل ۳۵۰۰ نویسه) و رونوشت جمع‌بندی از همان فرض‌ها برآورد می‌شود؛ رأی‌گیری (فقط وقتی جمع‌بندی‌کننده خودکار است) هر جواب دور آخر را ۱۵۰۰ نویسه حساب می‌کند. خروجی `{ chars, messages, perModel, synthChars, synthMessages }`. پنل (`updateEstimate` در `sidepanel.js`) آن را زیر فرم نشان می‌دهد و با هر تغییر فرم به‌روز می‌شود؛ وقتی مناظره شروع شده یا سوال خالی است، پنهان می‌شود. برآورد تخمینی است، نه تضمین.
+
+### Kimi — یازدهمین مدل
+
+رکورد `kimi` در `adapters.js` (`kimi.com`، ‏`https://www.kimi.com/`) و میزبان آن در `manifest.json` (هم `content_scripts.matches` و هم `host_permissions`). نشانه‌هایش فعلاً عمومی و آزمایشی‌اند (کادر پیام `textarea`، دکمه ارسال `button[type="submit"]` و مانند آن) و تست زنده نشده‌اند؛ مسیر درست‌کردنشان دکمه «اصلاح خودکار» در تنظیمات مدل است که نشانه‌های واقعی را روی صفحه زنده کشف می‌کند. سیاست حریم خصوصی فهرست سایت‌ها را ۱۱ موردی کرده است.
 
 ## تست‌ها
 
@@ -482,7 +521,7 @@ zip -r ai-debate-extension-vX.Y.Z.zip . -x 'build/node_modules/*' 'docs/*'
 
 # 🏛️ AI Council Architecture
 
-### Architecture of the "AI Council" Chrome extension — current version: **0.2.8**
+### Architecture of the "AI Council" Chrome extension — current version: **1.0.0**
 
 [🌐 فارسی](#معماری-شورای-هوش-مصنوعی) · [English](#architecture-english)
 
@@ -623,8 +662,12 @@ Every message starts with `council:`.
 | `council:stop` / `council:retry` / `council:skip` / `council:forceDone` | Panel → worker | Stop the debate; retry, skip or force-done for one model |
 | `council:retrySynthesis` | Panel → worker | Retry the synthesis |
 | `council:resume` | Panel → worker | Resume an interrupted debate from the round it stopped at (see "0.2.8 features") |
+| `council:pauseDebate` / `council:resumeDebate` | Panel → worker | Manually pause / resume a running debate (see "1.0.0 features") |
+| `council:rerun` | Panel → worker | Re-run with the same question, scenario and selected models (see "1.0.0 features") |
+| `council:getPresets` / `council:savePreset` / `council:deletePreset` | Panel → worker | Read / save / delete presets; built-ins cannot be deleted (see "1.0.0 features") |
+| `council:exportBackup` / `council:importBackup` | Panel → worker | Full backup export / import (settings, scenarios, selectors, presets, history) (see "1.0.0 features") |
 | `council:getHistory` / `council:deleteHistory` | Panel → worker | Read the debate history / delete one item or all |
-| `council:testAllAdapters` | Panel → worker | Health check for all 10 models, with per-model progress |
+| `council:testAllAdapters` | Panel → worker | Health check for all 11 models, with per-model progress |
 | `council:autoFixAdapter` | Panel → worker | Automatic selector fix for one model through live-page discovery |
 | `council:reset` | Panel → worker | "New topic": clear the state and close the debate tabs |
 | `council:closeWindows` | Panel → worker | Close the model windows |
@@ -660,18 +703,19 @@ the worker awake.
 | `storage.local` key | Content |
 |---|---|
 | `councilState` | The full debate state (`newState` in `background.js`: question, scenario, participants, rounds, answers, per-model state, log, error, start/end time) |
-| `councilSettings` | Settings: UI language, report language, default synthesiser, text chunk size, output instructions, report font, debate finished notification (`notifyOnDone`) |
+| `councilSettings` | Settings: UI language, report language, default synthesiser, text chunk size, output instructions, report font, debate finished notification (`notifyOnDone`), answer length (`answerLength`: `short` / `medium` / `long`) |
 | `scenarios` | Scenario records (built-in + custom + user edits) |
 | `adapterOverrides` | The user's edited selectors per site |
 | `lastDebate` | The last finished debate, for Word and print |
 | `debateHistory` | Debate history: up to the last 10 debates, newest first. Every record is `{ id, debate, savedAt }`, where `debate` is the trimmed finished state (no tabs/windows/running jobs, log capped at 100 lines) |
+| `councilPresets` | The user's custom presets (array; the built-in presets live in code and are not stored) |
 | `council:floatingWindowId` | The floating window id, when open |
 
 State shape (`newState`): `id` (the debate's unique id, for history),
 `status` (`idle` and the debate stages), `question`, `scenarioId`,
 `participantIds`, `synthesizer` (`auto` or a model id),
 `roundsOverride`, `debateLang`, `tabs` and `windows` (each model's
-tab/window id), `readiness`, `phases`, `currentPhase`, `answers`,
+tab/window id), `readiness`, `paused` (manual pause; the run loop waits between rounds and before synthesis), `phases`, `currentPhase`, `answers`,
 `aiStatus` (per model: `waiting` / `typing` / `done` / `error` /
 `skipped` / `dropped`), `aiChars`, `synthesis`, `transcript`,
 `pendingJobs`, `log` (at most 500 records), `error`, `startedAt`,
@@ -820,7 +864,7 @@ is explained in the privacy policy.
 ### Health check for all models
 
 The "Test all models" button in the "Model health" menu checks all
-10 models one by one (`council:testAllAdapters`): for each site it
+11 models one by one (`council:testAllAdapters`): for each site it
 first looks for an open tab of that site (`findTabForHost`), and when
 there is none it opens a background tab (`openAdapterTab`) that stays
 open afterwards. Then `probeAdapter` runs the same readiness check on
@@ -885,6 +929,40 @@ in `export.js`, with an `execCommand` fallback when the clipboard API
 is unavailable), and "Download JSON" takes the debate state without
 tabs/windows/running jobs (`trimDebateForDownload`). Both work on the
 live debate and on a debate viewed from the history.
+
+## 1.0.0 features
+
+### Quick presets
+
+Four built-in combinations in `BUILTIN_PRESETS` (`background.js`): technical decision (critique; ChatGPT, Claude, Gemini), fact check (fact-checking; Perplexity, ChatGPT, Gemini; Perplexity as synthesiser), quick brainstorm (brainstorming; ChatGPT, Gemini), deep analysis (Claude, ChatGPT, DeepSeek). A preset carries scenario, participants, synthesiser and respond rounds — never the question. The user's custom presets live in `councilPresets` (`validatePreset` checks the scenario, model count, synthesiser and rounds); a built-in preset cannot be deleted. Applying a preset only fills the panel form; the debate starts with the usual start button.
+
+### Re-run with other models
+
+`council:rerun` (`rerunDebate`): cancels running jobs, closes the tabs, and builds a fresh state that keeps the question, scenario, rounds, synthesiser and selected models — with no automatic preflight; the panel returns to the setup form so the user changes models and presses "Start readiness check" again. A finished debate asks for confirmation first, like "New topic" (`resetNeedsConfirm`).
+
+### Manual pause
+
+`state.paused` in `newState`; the "Pause" button in the live monitor (`council:pauseDebate`) sets it, and the `runDebate` loop waits in `waitWhilePaused` before each round and before synthesis. "Resume" (`council:resumeDebate`) releases the waiter with `releasePause`; "Stop" and "New topic" release it too, so a paused debate can never lock the loop. Resuming an interrupted debate after a worker restart clears `paused`.
+
+### Answer-length control
+
+The `answerLength` setting (`short` / `medium` / `long`; default `medium`) in "Output settings". `currentOutputInstruction` in `background.js` appends the length instruction (`lengthInstructionFor` in `scenarios.js`) after the output instruction on content prompts (opening, respond, synthesis); `medium` adds nothing, so earlier behaviour is unchanged.
+
+### Full backup
+
+`council:exportBackup` builds one JSON file (`{ version: 1, app, exportedAt, data }`) with five sections: `settings`, `scenarios`, `adapterOverrides`, `presets` (custom), `history`. `council:importBackup` validates the file's shape: settings accept only known keys (unknown keys are dropped), scenarios are checked with `validateScenario` and presets with `validatePreset`, selectors are kept only for known models, and history is cut to 10 items. An invalid file is rejected with `err.backup.invalid` and nothing is written over the current settings.
+
+### Markdown export
+
+`buildMarkdown` in `export.js` writes the same content as the transcript in Markdown: `#` title, `##` rounds, `###` models, the claims table with an `| --- |` separator line, and the synthesis with a **synthesiser** line. The "Download Markdown" button in the result section creates `monazere-YYYY-MM-DD.md`.
+
+### Pre-start usage estimate
+
+`estimateDebate` in `scenarios.js` (a pure, testable function): prompt templates are measured for real with the question substituted; answers that do not exist yet are estimated from the length setting (`LENGTH_ANSWER_CHARS`: short 500, medium 1500, long 3500 characters), and the synthesis transcript from the same assumptions; the peer vote (only with automatic synthesis) counts each last-round answer as 1500 characters. It returns `{ chars, messages, perModel, synthChars, synthMessages }`. The panel (`updateEstimate` in `sidepanel.js`) shows it under the form and refreshes it on every form change; it hides while a debate runs or the question is empty. The estimate is an estimate, not a promise.
+
+### Kimi — the 11th model
+
+The `kimi` record in `adapters.js` (`kimi.com`, `https://www.kimi.com/`) and its host in `manifest.json` (both `content_scripts.matches` and `host_permissions`). Its selectors are generic and provisional for now (message box `textarea`, send button `button[type="submit"]`, and the like) and have not been tested live; the way to fix them is the "Auto-fix" button in the model settings, which discovers the real selectors on the live page. The privacy policy lists 11 sites.
 
 ## Tests
 

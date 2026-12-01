@@ -11,7 +11,7 @@ function check(cond, label) {
   console.log('ok', n, '-', label);
 }
 
-check(A.AI_ADAPTERS.length === 10, 'exactly 10 adapters');
+check(A.AI_ADAPTERS.length === 11, 'exactly 11 adapters');
 
 const ids = new Set();
 const hosts = new Set();

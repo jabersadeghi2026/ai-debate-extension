@@ -325,9 +325,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     'D5 background opens the floating window with ?floating=1');
   check(panelSrc.indexOf('window.close()') !== -1,
     'D6 panel closes itself after popping out');
-  check(manifest.version === '0.2.8', 'D7 manifest version is 0.2.8');
-  check(I18N.t('fa', 'app.version') === '۰٫۲٫۸', 'D8 fa app.version is ۰٫۲٫۸');
-  check(I18N.t('en', 'app.version') === '0.2.8', 'D9 en app.version is 0.2.8');
+  check(manifest.version === '1.0.0', 'D7 manifest version is 1.0.0');
+  check(I18N.t('fa', 'app.version') === '۱٫۰٫۰', 'D8 fa app.version is ۱٫۰٫۰');
+  check(I18N.t('en', 'app.version') === '1.0.0', 'D9 en app.version is 1.0.0');
 
   console.log('V027 OK —', n, 'checks');
 })().catch((e) => { console.error('V027 FAILED:', e); process.exit(1); });

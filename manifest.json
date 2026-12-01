@@ -26,7 +26,8 @@
         "*://*.copilot.microsoft.com/*",
         "*://*.meta.ai/*",
         "*://*.chat.mistral.ai/*",
-        "*://*.chat.qwen.ai/*"
+        "*://*.chat.qwen.ai/*",
+        "*://*.kimi.com/*"
       ],
       "run_at": "document_idle"
     }
@@ -43,7 +44,8 @@
     "*://*.copilot.microsoft.com/*",
     "*://*.meta.ai/*",
     "*://*.chat.mistral.ai/*",
-    "*://*.chat.qwen.ai/*"
+    "*://*.chat.qwen.ai/*",
+    "*://*.kimi.com/*"
   ],
   "icons": {
     "128": "icons/icon128.png",
@@ -65,7 +67,7 @@
   "side_panel": {
     "default_path": "sidepanel.html"
   },
-  "version": "0.2.8",
+  "version": "1.0.0",
   "web_accessible_resources": [
     {
       "matches": [

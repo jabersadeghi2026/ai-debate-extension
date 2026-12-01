@@ -24,7 +24,41 @@ const KEY_OVERRIDES = 'adapterOverrides';
 const KEY_LAST = 'lastDebate';
 const KEY_HISTORY = 'debateHistory';
 const MAX_HISTORY = 10;
+const KEY_PRESETS = 'councilPresets';
 const KEY_FLOATING = 'council:floatingWindowId';
+
+/* Built-in quick presets (v1.0.0): a saved combination of scenario,
+ * participants, synthesiser and rounds override. The question is never
+ * part of a preset — it is typed fresh for every debate. */
+const BUILTIN_PRESETS = [
+  { id: 'preset-decision', name: 'تصمیم فنی', nameEn: 'Technical decision', scenarioId: 'critique', participantIds: ['chatgpt', 'claude', 'gemini'], synthesizer: 'auto', roundsOverride: null },
+  { id: 'preset-factcheck', name: 'بررسی ادعا', nameEn: 'Fact check', scenarioId: 'factcheck', participantIds: ['perplexity', 'chatgpt', 'gemini'], synthesizer: 'perplexity', roundsOverride: null },
+  { id: 'preset-brainstorm', name: 'ایده‌یابی سریع', nameEn: 'Quick brainstorm', scenarioId: 'brainstorm', participantIds: ['chatgpt', 'gemini'], synthesizer: 'auto', roundsOverride: null },
+  { id: 'preset-deep', name: 'تحلیل عمیق', nameEn: 'Deep analysis', scenarioId: 'deep', participantIds: ['claude', 'chatgpt', 'deepseek'], synthesizer: 'auto', roundsOverride: null }
+];
+
+/* Returns an error KEY or null when the preset is valid. */
+function validatePreset(p) {
+  if (!p || typeof p !== 'object') return 'err.preset.invalid';
+  if (!p.id || !p.name || typeof p.name !== 'string' || !p.name.trim()) return 'err.preset.name';
+  const recs = (scenarioRecords && scenarioRecords.length) ? scenarioRecords : cloneScenarios();
+  if (!p.scenarioId || !recs.some((s) => s.id === p.scenarioId)) return 'err.preset.scenario';
+  if (!Array.isArray(p.participantIds) || p.participantIds.length < 2 || p.participantIds.length > 4) return 'err.preset.participants';
+  if (!p.participantIds.every((id) => getAdapter(id))) return 'err.preset.participants';
+  if (p.synthesizer !== 'auto' && !getAdapter(p.synthesizer)) return 'err.preset.synthesizer';
+  if (p.roundsOverride !== null && p.roundsOverride !== undefined &&
+      !(p.roundsOverride >= 1 && p.roundsOverride <= 3)) return 'err.preset.rounds';
+  return null;
+}
+
+async function loadCustomPresets() {
+  try {
+    const res = await chrome.storage.local.get([KEY_PRESETS]);
+    return Array.isArray(res[KEY_PRESETS]) ? res[KEY_PRESETS] : [];
+  } catch (e) {
+    return [];
+  }
+}
 
 let state = null;
 /* Window id of the floating (pop-out) panel window, if open. Kept in
@@ -32,7 +66,7 @@ let state = null;
  * Only one panel window may exist at a time: opening the side panel
  * closes the floating window, and popping out closes the side panel. */
 let floatingWindowId = null;
-let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui', outputInstructions: null, notifyOnDone: true };
+let settings = { font: 'B Nazanin', defaultSynthesizer: 'chatgpt', chunkChars: 3000, uiLang: 'fa', reportLang: 'ui', outputInstructions: null, notifyOnDone: true, answerLength: 'medium' };
 /* True while a debate run loop is actually executing in this worker.
  * The stored state.status can stay 'running' after a worker restart
  * even though nothing is running; this flag tells resume apart. */
@@ -231,15 +265,43 @@ function adapterName(aiId) {
 /* Output instruction appended to content prompts (opening, respond,
  * synthesis) in the debate language. Absent setting -> built-in default;
  * an empty string set by the user -> nothing appended. Never used for the
- * vote prompt (there only a number is asked for). */
+ * vote prompt (there only a number is asked for). The answer-length
+ * instruction (short/long from the output settings) is appended after
+ * it; 'medium' adds nothing. */
 function currentOutputInstruction() {
   const lang = (state && state.debateLang) || uiLang();
+  let out = '';
   try {
     if (typeof outputInstructionFor === 'function') {
-      return outputInstructionFor(lang, settings.outputInstructions);
+      out = outputInstructionFor(lang, settings.outputInstructions);
     }
   } catch (e) { /* fall through */ }
-  return '';
+  try {
+    if (typeof lengthInstructionFor === 'function') {
+      const li = lengthInstructionFor(lang, settings.answerLength);
+      if (li) out = out ? out + '\n\n' + li : li;
+    }
+  } catch (e) { /* fall through */ }
+  return out;
+}
+
+/* Manual pause (v1.0.0): while state.paused is set, the run loop waits
+ * between phases (and before synthesis) until the user resumes or the
+ * debate is stopped/reset. The waiter is resolved by resume, stop and
+ * reset alike, so a paused debate can never hang the loop. */
+let pauseWaiter = null;
+
+function waitWhilePaused() {
+  if (!state || !state.paused) return Promise.resolve();
+  return new Promise((resolve) => { pauseWaiter = { resolve }; });
+}
+
+function releasePause() {
+  if (pauseWaiter) {
+    const w = pauseWaiter;
+    pauseWaiter = null;
+    w.resolve();
+  }
 }
 
 function chunkText(text, size) {
@@ -712,6 +774,7 @@ async function runDebate(opts) {
   if (!resume) {
     state.phases = buildPhaseList(scenario, state.roundsOverride, state.debateLang);
     state.status = 'running';
+    state.paused = false;
     state.startedAt = Date.now();
     state.answers = {};
     state.synthesis = null;
@@ -722,6 +785,7 @@ async function runDebate(opts) {
   } else {
     if (!state.phases || !state.phases.length) return;
     state.status = 'running';
+    state.paused = false;
     // Re-open windows for participants whose tabs are gone, then
     // re-check readiness, so a debate interrupted by a restart can
     // continue from the phase it stopped in.
@@ -755,6 +819,9 @@ async function runDebate(opts) {
   broadcast(true);
   try {
     for (let i = resume ? Math.max(0, state.currentPhase) : 0; i < state.phases.length; i++) {
+      // Manual pause: wait here until the user resumes, stops or resets.
+      await waitWhilePaused();
+      if (epoch !== debateEpoch) { debateRunning = false; return; }
       state.currentPhase = i;
       const okCount = await runPhase(i);
       if (epoch !== debateEpoch) { debateRunning = false; return; } // reset mid-debate: stop quietly
@@ -775,6 +842,10 @@ async function runDebate(opts) {
         break;
       }
     }
+    if (epoch !== debateEpoch) { debateRunning = false; return; }
+    // A pause requested while the last phase was running: hold the
+    // synthesis until the user resumes.
+    await waitWhilePaused();
     if (epoch !== debateEpoch) { debateRunning = false; return; }
     await runSynthesis();
     if (epoch !== debateEpoch) { debateRunning = false; return; }
@@ -817,6 +888,7 @@ function newState(config) {
     tabs: {},
     windows: {},
     readiness: {},
+    paused: false,
     phases: [],
     currentPhase: -1,
     answers: {},
@@ -863,6 +935,7 @@ async function closeDebateTabs() {
  * check does not stop the reset; the error is logged and shown red in the
  * preflight checklist. */
 async function resetDebate() {
+  releasePause();
   if (state) {
     for (const aiId of Object.keys(state.tabs || {})) {
       if (state.tabs[aiId]) sendToTab(state.tabs[aiId], { type: 'council:abort' }, 3000);
@@ -908,6 +981,42 @@ async function resetDebate() {
   return { ok: true, state, readiness };
 }
 
+/* "Re-run with other models" (v1.0.0): forget the finished/running
+ * debate but KEEP the question, scenario, rounds override, synthesiser
+ * and debate language — and the selected models, so the user only
+ * changes the ones they want before starting the readiness check again.
+ * No preflight runs here: the panel goes back to the setup form. */
+async function rerunDebate() {
+  releasePause();
+  if (state) {
+    for (const aiId of Object.keys(state.tabs || {})) {
+      if (state.tabs[aiId]) sendToTab(state.tabs[aiId], { type: 'council:abort' }, 3000);
+    }
+  }
+  for (const job of pendingJobs.values()) {
+    try { clearTimeout(job.timer); } catch (e) {}
+  }
+  pendingJobs.clear();
+  debateEpoch++;
+  try { chrome.alarms.clear('council-keepalive'); } catch (e) {}
+  await closeDebateTabs();
+  const prev = state;
+  state = newState({
+    question: prev ? prev.question : '',
+    scenarioId: prev ? prev.scenarioId : 'critique',
+    participantIds: prev ? prev.participantIds.slice() : [],
+    synthesizer: prev ? prev.synthesizer : 'auto',
+    roundsOverride: prev ? prev.roundsOverride : null,
+    debateLang: prev ? prev.debateLang : uiLang(),
+    screen: prev ? prev.screen : null
+  });
+  state.log = [];
+  log('info', null, 'log.rerun');
+  saveNow();
+  broadcast(true);
+  return { ok: true, state };
+}
+
 async function handlePanelMessage(msg) {
   await ensureState();
   switch (msg.type) {
@@ -943,6 +1052,32 @@ async function handlePanelMessage(msg) {
       scenarioRecords = cloneScenarios();
       await chrome.storage.local.set({ [KEY_SCENARIOS]: scenarioRecords });
       return { ok: true, scenarios: scenarioRecords };
+    }
+
+    case 'council:getPresets': {
+      const customs = await loadCustomPresets();
+      return { ok: true, presets: BUILTIN_PRESETS.concat(customs), builtins: BUILTIN_PRESETS.map((p) => p.id) };
+    }
+
+    case 'council:savePreset': {
+      const err = validatePreset(msg.preset);
+      if (err) return { ok: false, error: err };
+      const customs = await loadCustomPresets();
+      const p = Object.assign({}, msg.preset, { name: String(msg.preset.name).trim() });
+      if (p.roundsOverride === undefined) p.roundsOverride = null;
+      const ix = customs.findIndex((x) => x.id === p.id);
+      if (ix >= 0) customs[ix] = p;
+      else customs.push(p);
+      await chrome.storage.local.set({ [KEY_PRESETS]: customs });
+      return { ok: true, presets: BUILTIN_PRESETS.concat(customs) };
+    }
+
+    case 'council:deletePreset': {
+      if (BUILTIN_PRESETS.some((p) => p.id === msg.id)) return { ok: false, error: 'err.preset.builtin' };
+      const customs = await loadCustomPresets();
+      const next = customs.filter((x) => x.id !== msg.id);
+      await chrome.storage.local.set({ [KEY_PRESETS]: next });
+      return { ok: true, presets: BUILTIN_PRESETS.concat(next) };
     }
 
     case 'council:getAdapters': {
@@ -1097,6 +1232,33 @@ async function handlePanelMessage(msg) {
       return { ok: true };
     }
 
+    case 'council:pauseDebate': {
+      if (!state || state.status !== 'running') return { ok: false, error: 'err.notRunning' };
+      state.paused = true;
+      log('info', null, 'log.paused');
+      saveNow();
+      broadcast(true);
+      return { ok: true };
+    }
+
+    case 'council:resumeDebate': {
+      if (!state || !state.paused) return { ok: false, error: 'err.notPaused' };
+      state.paused = false;
+      releasePause();
+      log('info', null, 'log.resumedDebate');
+      saveNow();
+      broadcast(true);
+      return { ok: true };
+    }
+
+    case 'council:rerun': {
+      if (!state) return { ok: false, error: 'err.noDebate' };
+      if (!msg.confirmed && resetNeedsConfirm(state)) {
+        return { ok: false, error: 'err.resetNeedsConfirm' };
+      }
+      return rerunDebate();
+    }
+
     case 'council:getHistory': {
       try {
         const res = await chrome.storage.local.get([KEY_HISTORY]);
@@ -1120,8 +1282,75 @@ async function handlePanelMessage(msg) {
       }
     }
 
+    case 'council:exportBackup': {
+      const res = await chrome.storage.local.get([KEY_HISTORY, KEY_OVERRIDES, KEY_PRESETS]);
+      const backup = {
+        version: 1,
+        app: 'ai-debate-extension',
+        exportedAt: new Date().toISOString(),
+        data: {
+          settings: Object.assign({}, settings),
+          scenarios: (scenarioRecords && scenarioRecords.length) ? scenarioRecords : cloneScenarios(),
+          adapterOverrides: res[KEY_OVERRIDES] || {},
+          presets: Array.isArray(res[KEY_PRESETS]) ? res[KEY_PRESETS] : [],
+          history: Array.isArray(res[KEY_HISTORY]) ? res[KEY_HISTORY] : []
+        }
+      };
+      return { ok: true, backup };
+    }
+
+    case 'council:importBackup': {
+      const b = msg.backup;
+      if (!b || typeof b !== 'object' || !b.data || typeof b.data !== 'object') {
+        return { ok: false, error: 'err.backup.invalid' };
+      }
+      const d = b.data;
+      // Settings: only known keys are accepted; unknown keys are dropped.
+      if (d.settings && typeof d.settings === 'object') {
+        const known = ['font', 'defaultSynthesizer', 'chunkChars', 'uiLang', 'reportLang', 'outputInstructions', 'notifyOnDone', 'answerLength'];
+        const next = {};
+        for (const k of known) if (d.settings[k] !== undefined) next[k] = d.settings[k];
+        if (next.defaultSynthesizer && next.defaultSynthesizer !== 'auto' && !getAdapter(next.defaultSynthesizer)) {
+          return { ok: false, error: 'err.backup.invalid' };
+        }
+        if (next.answerLength && !['short', 'medium', 'long'].includes(next.answerLength)) {
+          return { ok: false, error: 'err.backup.invalid' };
+        }
+        settings = Object.assign(settings, next);
+        await chrome.storage.local.set({ [KEY_SETTINGS]: settings });
+      }
+      if (Array.isArray(d.scenarios)) {
+        for (const s of d.scenarios) {
+          const err = validateScenario(s);
+          if (err) return { ok: false, error: 'err.backup.invalid' };
+        }
+        scenarioRecords = d.scenarios;
+        await chrome.storage.local.set({ [KEY_SCENARIOS]: d.scenarios });
+      }
+      if (d.adapterOverrides && typeof d.adapterOverrides === 'object') {
+        const clean = {};
+        for (const [id, rec] of Object.entries(d.adapterOverrides)) {
+          if (!getAdapter(id) || !rec || typeof rec !== 'object') continue;
+          clean[id] = rec;
+        }
+        await chrome.storage.local.set({ [KEY_OVERRIDES]: clean });
+      }
+      if (Array.isArray(d.presets)) {
+        const clean = [];
+        for (const p of d.presets) {
+          if (!validatePreset(p)) clean.push(p);
+        }
+        await chrome.storage.local.set({ [KEY_PRESETS]: clean });
+      }
+      if (Array.isArray(d.history)) {
+        const clean = d.history.filter((e) => e && e.id && e.debate).slice(0, MAX_HISTORY);
+        await chrome.storage.local.set({ [KEY_HISTORY]: clean });
+      }
+      return { ok: true, settings };
+    }
+
     case 'council:testAllAdapters': {
-      // Health check for all ten models: re-use an open tab for the
+      // Health check for all models: re-use an open tab for the
       // site when there is one, otherwise open a background tab (left
       // open afterwards). Progress arrives per model.
       const results = {};
@@ -1208,6 +1437,8 @@ async function handlePanelMessage(msg) {
 
     case 'council:stop': {
       if (!state) return { ok: true };
+      releasePause();
+      state.paused = false;
       for (const aiId of Object.keys(state.tabs || {})) {
         if (state.tabs[aiId]) sendToTab(state.tabs[aiId], { type: 'council:abort' }, 3000);
       }
@@ -1439,9 +1670,12 @@ if (typeof module !== 'undefined' && module.exports) {
     newState,
     resetNeedsConfirm,
     resetDebate,
+    rerunDebate,
     handlePanelMessage,
     trimDebateForHistory,
     saveToHistory,
+    BUILTIN_PRESETS,
+    validatePreset,
     _setStateForTest: (s) => { state = s; },
     _getStateForTest: () => state,
     _setSettingsForTest: (s) => { settings = Object.assign(settings, s); },

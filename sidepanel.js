@@ -49,6 +49,7 @@
   let healthResults = {}; // aiId -> last health-check result
   let healthRunning = false;
   let lastStateAt = 0; // when the last live state broadcast arrived
+  let confirmAction = 'reset'; // what the reset-confirm box confirms: 'reset' or 'rerun'
 
   /* True when this page runs inside the floating pop-out window
    * (background.js opens it as sidepanel.html?floating=1). In the
@@ -225,6 +226,7 @@
         pendingAIs = selectedAIs.slice();
         $('formError').hidden = true;
         renderAIPicker();
+        updateEstimate();
       });
       label.appendChild(cb);
       label.appendChild(document.createTextNode(a.name));
@@ -360,6 +362,13 @@
       list.appendChild(card);
     }
     $('stopBtn').style.display = running ? '' : 'none';
+    // Manual pause: one button toggles pause/resume while running.
+    const pauseBtn = $('pauseBtn');
+    pauseBtn.style.display = running ? '' : 'none';
+    if (running) {
+      pauseBtn.textContent = state.paused ? t('main.resumeDebate') : t('main.pause');
+    }
+    $('pausedNote').hidden = !(running && state.paused);
   }
 
   function renderResult() {
@@ -444,6 +453,39 @@
     if (resumable && quiet) {
       $('resumeBannerText').textContent = t('main.resumeBanner', { question: state.question || '' });
     }
+    updateEstimate();
+  }
+
+  /* Pre-start usage estimate (v1.0.0): shown on the setup form while the
+   * debate has not started yet. Uses the same prompt builders as the
+   * background, with the current form values. */
+  function updateEstimate() {
+    const box = $('estimateBox');
+    if (!box) return;
+    const busy = state && (state.status === 'running' || state.status === 'checking' || state.status === 'done');
+    const question = $('questionInput').value.trim();
+    const scenario = scenarioById($('scenarioSelect').value);
+    if (busy || viewingHistory || !question || selectedAIs.length < 2 || !scenario ||
+        typeof estimateDebate !== 'function' || typeof outputInstructionFor !== 'function') {
+      box.hidden = true;
+      return;
+    }
+    const roundsVal = parseInt($('roundsInput').value, 10);
+    const lang = resolveDebateLang();
+    const est = estimateDebate({
+      scenario,
+      question,
+      participantIds: selectedAIs.slice(),
+      respondRounds: roundsVal >= 1 && roundsVal <= 3 ? roundsVal : scenario.defaultRespondRounds,
+      synthesizer: $('synthSelect').value,
+      lang,
+      outputInstruction: outputInstructionFor(lang, settings.outputInstructions),
+      lengthInstruction: (typeof lengthInstructionFor === 'function')
+        ? lengthInstructionFor(lang, settings.answerLength || 'medium') : '',
+      chunkChars: settings.chunkChars || 3000
+    });
+    box.textContent = t('main.estimate', { chars: fmtN(est.chars), messages: fmtN(est.messages) });
+    box.hidden = false;
   }
 
   /* ---------- downloads ---------- */
@@ -528,6 +570,159 @@
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
     downloadBlob(blob, 'gozaresh-khata-monazere.txt');
+  }
+
+  function downloadMarkdown() {
+    const exp = debateForExport();
+    if (!exp || !window.CouncilExport || !window.CouncilExport.buildMarkdown) return;
+    const md = window.CouncilExport.buildMarkdown(exp.debate, {
+      scenario: exp.scenario, reportLang: resolveDebateLang()
+    });
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadBlob(blob, 'monazere-' + stamp + '.md');
+  }
+
+  /* ---------- quick presets (v1.0.0) ---------- */
+
+  async function refreshPresetsList() {
+    const list = $('presetsList');
+    if (!list) return;
+    const res = await send({ type: 'council:getPresets' });
+    list.innerHTML = '';
+    const presets = (res && res.ok && res.presets) || [];
+    const builtins = new Set((res && res.builtins) || []);
+    for (const p of presets) {
+      const row = document.createElement('div');
+      row.className = 'preset-row';
+      const info = document.createElement('div');
+      const name = document.createElement('b');
+      name.textContent = (uiLang === 'en' && p.nameEn) ? p.nameEn : p.name;
+      info.appendChild(name);
+      const meta = document.createElement('div');
+      meta.className = 'muted small';
+      const sc = scenarioById(p.scenarioId);
+      meta.textContent = (sc ? scenarioName(sc) : p.scenarioId) + ' — ' +
+        p.participantIds.map(adapterName).join(', ') + ' — ' +
+        (builtins.has(p.id) ? t('preset.builtin') : t('preset.custom'));
+      info.appendChild(meta);
+      row.appendChild(info);
+      const btns = document.createElement('div');
+      btns.className = 'btn-row';
+      const apply = document.createElement('button');
+      apply.type = 'button';
+      apply.className = 'secondary-btn';
+      apply.textContent = t('preset.apply');
+      apply.addEventListener('click', () => applyPreset(p));
+      btns.appendChild(apply);
+      if (!builtins.has(p.id)) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'danger-btn';
+        del.textContent = t('preset.delete');
+        del.addEventListener('click', async () => {
+          const r = await send({ type: 'council:deletePreset', id: p.id });
+          if (r && r.ok) {
+            $('presetMsg').textContent = t('preset.deleted');
+            $('presetMsg').hidden = false;
+            refreshPresetsList();
+          }
+        });
+        btns.appendChild(del);
+      }
+      row.appendChild(btns);
+      list.appendChild(row);
+    }
+  }
+
+  function applyPreset(p) {
+    if (!p) return;
+    $('scenarioSelect').value = p.scenarioId;
+    pendingScenario = p.scenarioId;
+    updateScenarioDesc();
+    selectedAIs = p.participantIds.slice();
+    pendingAIs = selectedAIs.slice();
+    renderAIPicker();
+    $('synthSelect').value = p.synthesizer;
+    pendingSynth = p.synthesizer;
+    $('roundsInput').value = (p.roundsOverride === null || p.roundsOverride === undefined) ? '' : String(p.roundsOverride);
+    closeModal('presetsModal');
+    updateEstimate();
+  }
+
+  /* "Re-run with other models" (v1.0.0): the background keeps the
+   * question and the form picks; the panel only refreshes the form. */
+  async function doRerun(confirmed) {
+    $('resetConfirm').hidden = true;
+    const res = await send({ type: 'council:rerun', confirmed: !!confirmed });
+    if (res && res.ok) {
+      state = res.state;
+      pendingSynth = null;
+      pendingScenario = null;
+      pendingAIs = null;
+      $('questionInput').value = state.question || '';
+      selectedAIs = (state.participantIds || []).slice();
+      renderAIPicker();
+      renderScenarioSelect();
+      renderSynthSelect();
+      updateScenarioDesc();
+      updateEstimate();
+      renderAll();
+    } else if (res && res.error === 'err.resetNeedsConfirm') {
+      confirmAction = 'rerun';
+      $('resetConfirmText').textContent = t('main.resetConfirm');
+      $('resetConfirmYes').textContent = t('main.resetConfirmYes');
+      $('resetConfirmNo').textContent = t('main.resetConfirmNo');
+      $('resetConfirm').hidden = false;
+    } else if (res) {
+      alert(errMsgRes(res, 'main.rerunFailed'));
+    }
+  }
+
+  /* ---------- backup and restore (v1.0.0) ---------- */
+
+  async function exportBackup() {
+    const res = await send({ type: 'council:exportBackup' });
+    if (!res || !res.ok || !res.backup) return;
+    const blob = new Blob([JSON.stringify(res.backup, null, 2)], { type: 'application/json' });
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadBlob(blob, 'ai-council-backup-' + stamp + '.json');
+    $('backupMsg').textContent = t('backup.exported');
+    $('backupMsg').hidden = false;
+  }
+
+  async function importBackupFile(file) {
+    if (!file) return;
+    let parsed = null;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch (e) {
+      $('backupMsg').textContent = t('backup.invalid');
+      $('backupMsg').hidden = false;
+      return;
+    }
+    const res = await send({ type: 'council:importBackup', backup: parsed });
+    if (res && res.ok) {
+      settings = Object.assign(settings, res.settings || {});
+      const st = await send({ type: 'council:getState' });
+      if (st && st.ok) {
+        state = st.state || state;
+        scenarios = (st.scenarios && st.scenarios.length) ? st.scenarios : scenarios;
+      }
+      const ad = await send({ type: 'council:getAdapters' });
+      if (ad && ad.ok) { adapters = ad.adapters || adapters; overrides = ad.overrides || {}; }
+      fillOutputForm();
+      renderScenarioSelect();
+      renderSynthSelect();
+      renderAIPicker();
+      updateScenarioDesc();
+      renderAll();
+      $('backupMsg').textContent = t('backup.imported');
+      $('backupMsg').hidden = false;
+    } else {
+      $('backupMsg').textContent = errMsgRes(res, 'backup.failed');
+      $('backupMsg').hidden = false;
+    }
   }
 
   /* ---------- modals ---------- */
@@ -890,10 +1085,14 @@
   $('scenarioSelect').addEventListener('change', () => {
     pendingScenario = $('scenarioSelect').value;
     updateScenarioDesc();
+    updateEstimate();
   });
   $('synthSelect').addEventListener('change', () => {
     pendingSynth = $('synthSelect').value;
+    updateEstimate();
   });
+  $('questionInput').addEventListener('input', updateEstimate);
+  $('roundsInput').addEventListener('input', updateEstimate);
   $('aiDropdownBtn').addEventListener('click', (e) => {
     e.stopPropagation();
     setDropdownOpen($('aiDropdownList').hidden);
@@ -972,6 +1171,7 @@
       $('questionInput').value = '';
       renderAll();
     } else if (res && res.error === 'err.resetNeedsConfirm') {
+      confirmAction = 'reset';
       $('resetConfirmText').textContent = t('main.resetConfirm');
       $('resetConfirmYes').textContent = t('main.resetConfirmYes');
       $('resetConfirmNo').textContent = t('main.resetConfirmNo');
@@ -981,7 +1181,9 @@
     }
   }
   $('resetBtn').addEventListener('click', () => doReset(false));
-  $('resetConfirmYes').addEventListener('click', () => doReset(true));
+  $('resetConfirmYes').addEventListener('click', () => {
+    if (confirmAction === 'rerun') doRerun(true); else doReset(true);
+  });
   $('resetConfirmNo').addEventListener('click', () => { $('resetConfirm').hidden = true; });
   $('recheckBtn').addEventListener('click', async () => {
     const res = await send({ type: 'council:recheck' });
@@ -989,9 +1191,15 @@
     else if (res) alert(errMsgRes(res, 'main.recheckFailed'));
   });
   $('stopBtn').addEventListener('click', () => send({ type: 'council:stop' }));
+  $('pauseBtn').addEventListener('click', () => {
+    if (!state) return;
+    send({ type: state.paused ? 'council:resumeDebate' : 'council:pauseDebate' });
+  });
   $('downloadDocxBtn').addEventListener('click', () => downloadDocx());
   $('copyTranscriptBtn').addEventListener('click', copyTranscript);
   $('downloadJsonBtn').addEventListener('click', downloadJson);
+  $('downloadMdBtn').addEventListener('click', downloadMarkdown);
+  $('rerunBtn').addEventListener('click', () => doRerun(false));
   $('printBtn').addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('print.html') });
   });
@@ -1204,6 +1412,44 @@
     const r = await send({ type: 'council:deleteHistory' });
     if (r && r.ok) refreshHistoryList();
   });
+  $('presetsMenuBtn').addEventListener('click', () => refreshPresetsList());
+  $('presetSaveBtn').addEventListener('click', async () => {
+    const name = $('presetNameInput').value.trim();
+    if (!name) {
+      $('presetMsg').textContent = t('preset.needName');
+      $('presetMsg').hidden = false;
+      return;
+    }
+    const roundsVal = parseInt($('roundsInput').value, 10);
+    const res = await send({
+      type: 'council:savePreset',
+      preset: {
+        id: 'preset-' + Date.now().toString(36),
+        name,
+        scenarioId: $('scenarioSelect').value,
+        participantIds: selectedAIs.slice(),
+        synthesizer: $('synthSelect').value,
+        roundsOverride: roundsVal >= 1 && roundsVal <= 3 ? roundsVal : null
+      }
+    });
+    if (res && res.ok) {
+      $('presetMsg').textContent = t('preset.saved');
+      $('presetMsg').hidden = false;
+      $('presetNameInput').value = '';
+      refreshPresetsList();
+    } else {
+      $('presetMsg').textContent = errMsgRes(res, 'preset.saveFailed');
+      $('presetMsg').hidden = false;
+    }
+  });
+  $('backupMenuBtn').addEventListener('click', () => { $('backupMsg').hidden = true; });
+  $('backupExportBtn').addEventListener('click', exportBackup);
+  $('backupImportBtn').addEventListener('click', () => $('backupImportFile').click());
+  $('backupImportFile').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    importBackupFile(f);
+  });
   $('healthTestAllBtn').addEventListener('click', runHealthCheck);
   $('adapterSaveBtn').addEventListener('click', async () => {
     if (!adapterAdvanced) {
@@ -1229,6 +1475,7 @@
       defaultSynthesizer: $('outDefaultSynth').value,
       chunkChars: Math.max(1000, Math.min(8000, parseInt($('outChunk').value, 10) || 3000)),
       reportLang: $('outReportLang').value,
+      answerLength: $('outAnswerLength').value,
       notifyOnDone: $('outNotify').checked
     };
     const res = await send({ type: 'council:saveSettings', settings: next });
@@ -1263,6 +1510,15 @@
       rl.appendChild(opt);
     }
     rl.value = settings.reportLang || 'ui';
+    const al = $('outAnswerLength');
+    al.innerHTML = '';
+    for (const [value, key] of [['short', 'output.answerLengthShort'], ['medium', 'output.answerLengthMedium'], ['long', 'output.answerLengthLong']]) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = t(key);
+      al.appendChild(opt);
+    }
+    al.value = settings.answerLength || 'medium';
   }
 
   async function init() {
@@ -1304,6 +1560,7 @@
       if (state.participantIds && state.participantIds.length) selectedAIs = state.participantIds.slice();
     }
     applyLang();
+    updateEstimate();
   }
 
   chrome.runtime.onMessage.addListener((msg) => {

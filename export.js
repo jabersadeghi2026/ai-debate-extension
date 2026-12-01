@@ -503,6 +503,69 @@
     return h;
   }
 
+  /* Markdown report (v1.0.0): the same content as the transcript, in
+   * Markdown — ready to paste into GitHub, Notion or a doc. */
+  function buildMarkdown(debate, opts) {
+    const o = opts || {};
+    const lang = o.reportLang === 'en' ? 'en' : 'fa';
+    const scenario = o.scenario || { name: debate.scenarioName || '' };
+    const scenarioName = (SC && SC.scenarioField)
+      ? SC.scenarioField(scenario, 'name', lang)
+      : (scenario.name || debate.scenarioName || '');
+    const names = debate.participantNames || {};
+    const nameOf = (id) => names[id] || id;
+    const trace = buildTraceData(debate, scenario, lang);
+    const lines = [];
+    lines.push('# ' + R(lang, 'report.title'));
+    lines.push('');
+    lines.push('**' + R(lang, 'report.question', { text: debate.question || '' }) + '**');
+    lines.push(R(lang, 'report.datetime', { text: dateFmt(debate.startedAt || Date.now(), lang) }));
+    lines.push(R(lang, 'report.scenario', { text: scenarioName }));
+    lines.push(R(lang, 'report.participants', { text: (debate.participantIds || []).map(nameOf).join(lang === 'fa' ? '، ' : ', ') }));
+    lines.push('');
+    (debate.phases || []).forEach((phase, pi) => {
+      lines.push('## ' + (phase.label || R(lang, 'report.roundFallback', { n: numFmt(pi + 1, lang) })));
+      lines.push('');
+      const round = (debate.answers || {})[pi] || {};
+      for (const aiId of debate.participantIds || []) {
+        const a = round[aiId];
+        lines.push('### ' + nameOf(aiId));
+        lines.push('');
+        lines.push(a && a.text ? a.text : R(lang, 'report.noAnswer'));
+        lines.push('');
+      }
+    });
+    lines.push('## ' + trace.title);
+    lines.push('');
+    if (trace.table) {
+      lines.push('| ' + trace.table.headers.join(' | ') + ' |');
+      lines.push('| ' + trace.table.headers.map(() => '---').join(' | ') + ' |');
+      for (const r of trace.table.rows) lines.push('| ' + r.join(' | ') + ' |');
+      lines.push('');
+    }
+    if (trace.paragraphs) for (const p of trace.paragraphs) lines.push(p);
+    if (trace.lists) {
+      for (const l of trace.lists) {
+        lines.push('**' + l.heading + ':**');
+        lines.push('');
+        for (const item of l.items) lines.push('- ' + item);
+        lines.push('');
+      }
+    }
+    const synth = debate.synthesis || {};
+    lines.push('## ' + R(lang, 'report.synthTitle'));
+    lines.push('');
+    if (synth.text) {
+      const modeText = R(lang, synth.mode === 'auto' ? 'main.synthModeAuto' : 'main.synthModeManual');
+      lines.push('**' + R(lang, 'report.synthBy', { name: nameOf(synth.by), mode: modeText }) + '**');
+      lines.push('');
+      lines.push(synth.text);
+    } else {
+      lines.push(R(lang, 'report.synthMissing'));
+    }
+    return lines.join('\n');
+  }
+
   /* Plain-text transcript of a finished debate (copy to clipboard).
    * Same content as the Word/print report, without formatting. */
   function buildTranscriptText(debate, opts) {
@@ -569,7 +632,7 @@
     return out;
   }
 
-  const api = { buildDebateDocx, buildPrintHtml, buildTraceData, buildTranscriptText, trimDebateForDownload, faDateTime, isolateLatin, splitKeptDropped };
+  const api = { buildDebateDocx, buildPrintHtml, buildTraceData, buildTranscriptText, buildMarkdown, trimDebateForDownload, faDateTime, isolateLatin, splitKeptDropped };
   if (typeof window !== 'undefined') window.CouncilExport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

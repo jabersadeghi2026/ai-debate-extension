@@ -54,6 +54,80 @@ function appendOutputInstruction(prompt, instruction) {
   return prompt + '\n\n' + instr;
 }
 
+/* Answer-length instructions (v1.0.0): appended after the output
+ * instruction when the user picks short/long in the output settings.
+ * 'medium' (the default) adds nothing, so earlier behaviour is unchanged. */
+const LENGTH_INSTRUCTIONS = {
+  short: {
+    fa: 'جواب را خیلی کوتاه و خلاصه بده (حدود ۱۰۰ تا ۱۵۰ کلمه).',
+    en: 'Answer very briefly and concisely (about 100 to 150 words).'
+  },
+  long: {
+    fa: 'جواب را کامل و مفصل بده و همه جوانب مهم را پوشش بده.',
+    en: 'Answer fully and in detail, covering all the important aspects.'
+  }
+};
+
+/* Typical answer size (chars) assumed by the pre-start estimate, per
+ * length setting. Only used for the estimate — never sent to a model. */
+const LENGTH_ANSWER_CHARS = { short: 500, medium: 1500, long: 3500 };
+
+function lengthInstructionFor(lang, length) {
+  const l = lang === 'en' ? 'en' : 'fa';
+  if (length === 'short') return LENGTH_INSTRUCTIONS.short[l];
+  if (length === 'long') return LENGTH_INSTRUCTIONS.long[l];
+  return '';
+}
+
+/* Pre-start usage estimate (v1.0.0): how much text a debate will send,
+ * before it starts. Prompt templates are measured for real (with the
+ * question substituted); answers that do not exist yet are estimated
+ * from the length setting, and the synthesis transcript from those
+ * estimates. Returns { chars, messages, perModel, synthChars,
+ * synthMessages }. It is an estimate, not a promise. */
+function estimateDebate(opts) {
+  const o = opts || {};
+  const scenario = o.scenario;
+  const question = o.question || '';
+  const lang = o.lang === 'en' ? 'en' : 'fa';
+  const ids = Array.isArray(o.participantIds) ? o.participantIds : [];
+  const length = (o.length === 'short' || o.length === 'long') ? o.length : 'medium';
+  const avgAnswer = LENGTH_ANSWER_CHARS[length];
+  const combined = appendOutputInstruction(o.outputInstruction || '', o.lengthInstruction || '');
+  const rounds = Math.max(0, Math.min(3, o.respondRounds || (scenario && scenario.defaultRespondRounds) || 1));
+  const perModel = {};
+  let chars = 0;
+  for (const id of ids) {
+    let modelChars = 0;
+    modelChars += buildOpeningPrompt(scenario, question, lang, combined).length;
+    const others = ids.filter((x) => x !== id).map((x) => ({ aiId: x, name: x, text: 'x'.repeat(avgAnswer) }));
+    for (let r = 0; r < rounds; r++) {
+      modelChars += buildRespondPrompt(scenario, r, { question, own: 'x'.repeat(avgAnswer), others }, lang, combined).length;
+    }
+    perModel[id] = modelChars;
+    chars += modelChars;
+  }
+  let messages = ids.length * (1 + rounds);
+  let synthChars = 0;
+  let synthMessages = 0;
+  if (ids.length) {
+    const transcriptChars = ids.length * (1 + rounds) * avgAnswer;
+    const synthPrompt = buildSynthesisPrompt(scenario, question, 'x'.repeat(transcriptChars), lang, combined);
+    synthChars = synthPrompt.length;
+    const chunkChars = Math.max(1000, o.chunkChars || 3000);
+    synthMessages = Math.max(1, Math.ceil(transcriptChars / chunkChars)) + 1;
+    if (o.synthesizer === 'auto' && ids.length >= 2) {
+      // Peer vote: each participant reads the last round (truncated
+      // to 1500 chars per answer, as the vote prompt does) and votes.
+      chars += ids.length * (200 + ids.length * 1500);
+      messages += ids.length;
+    }
+    chars += synthChars;
+    messages += synthMessages;
+  }
+  return { chars, messages, perModel, synthChars, synthMessages };
+}
+
 const DEFAULT_SCENARIOS = [
   {
     id: 'brainstorm',
@@ -389,6 +463,10 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     DEFAULT_SCENARIOS,
     DEFAULT_OUTPUT_INSTRUCTIONS,
+    LENGTH_INSTRUCTIONS,
+    LENGTH_ANSWER_CHARS,
+    lengthInstructionFor,
+    estimateDebate,
     outputInstructionFor,
     appendOutputInstruction,
     SCENARIO_LIMITS,
